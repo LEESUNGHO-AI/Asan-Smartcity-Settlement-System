@@ -20,6 +20,7 @@
     "dashboard": "node scripts/publish-dashboard.js",
     "completion": "node scripts/generate-completion.js",
     "closeout": "node scripts/generate-closeout.js",
+    "bms": "node scripts/import-bms.js",
     "sync:evidence": "node scripts/sync-notion.js --only evidence",
     "legal": "node scripts/generate-legal-forms.js",
     "workbook": "python3 scripts/export-workbook.py",

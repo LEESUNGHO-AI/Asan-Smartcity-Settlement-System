@@ -34,6 +34,7 @@ const comp = read('data/completion.json').레코드;
 const assets = read('data/assets.json').레코드;
 const evidence = read('data/evidence.json').레코드;
 const budget = read('data/budget.json').레코드;
+const bmsExec = fs.existsSync(path.join(ROOT, 'data/bms-execution.json')) ? read('data/bms-execution.json') : null;
 const ins = opt('data/inspection.json', '레코드');
 const ho = opt('data/handover.json', '레코드');
 const life = read('codes/lifecycle.json').축;
@@ -230,8 +231,10 @@ function 종합보고() {
     if (f.level === 'ERROR') g.오류++; else g.경고++;
   }
 
-  const 예산 = budget.reduce((s, b) => s + (b.예산집행계획 || 0), 0);
-  const 집행 = evidence.reduce((s, e) => s + (e.집행금액 || 0), 0);
+  const 증빙집행 = evidence.reduce((s, e) => s + (e.집행금액 || 0), 0);
+  // 사업비 정본은 BMS. 없으면 증빙 원장 기준으로 대신한다.
+  const 예산 = bmsExec ? bmsExec.합계.예산 : budget.reduce((s, b) => s + (b.예산집행계획 || 0), 0);
+  const 집행 = bmsExec ? bmsExec.합계.집행 : 증빙집행;
   const 완료 = comp.filter((c) => ['준공완료', '인계완료'].includes(c.상태)).length;
   const 문서필요 = comp.reduce((s, c) => s + c.문서.filter((d) => d.필수여부 !== false).length, 0);
   const 문서확보 = comp.reduce((s, c) => s + c.문서.filter((d) => d.필수여부 !== false && ['제출완료', '확정'].includes(d.상태)).length, 0);
@@ -256,9 +259,9 @@ function 종합보고() {
   c.push(table(['구분', '핵심 지표', '현황', '오류', '경고'], [
     [{ t: 'Ⅰ 준공', align: 'c', bold: true }, '준공완료 / 필수문서 / 검사기록', `${완료}/${comp.length}건 · ${문서확보}/${문서필요}종 · ${ins.length}건`, { t: 축건('준공', '오류'), align: 'c' }, { t: 축건('준공', '경고'), align: 'c' }],
     [{ t: 'Ⅱ 이관', align: 'c', bold: true }, '아산시 인수완료 / 운영주체 지정', `${인수}/${ho.length}건 · ${ho.filter((h) => h.운영주체).length}건`, { t: 축건('이관', '오류'), align: 'c' }, { t: 축건('이관', '경고'), align: 'c' }],
-    [{ t: 'Ⅲ 정산', align: 'c', bold: true }, '집행률 / 증빙 확정 / 중요재산 보고', `${예산 ? ((집행 / 예산) * 100).toFixed(1) : '-'}% · ${won(확정)}/${won(evidence.length)}건 · ${보고}/${assets.length}건`, { t: 축건('정산', '오류'), align: 'c' }, { t: 축건('정산', '경고'), align: 'c' }],
+    [{ t: 'Ⅲ 정산', align: 'c', bold: true }, `집행률(${bmsExec ? 'BMS' : '증빙'}) / 증빙 반영 / 증빙 확정 / 중요재산 보고`, `${예산 ? ((집행 / 예산) * 100).toFixed(1) : '-'}% · ${집행 ? ((증빙집행 / 집행) * 100).toFixed(1) : '-'}% · ${won(확정)}/${won(evidence.length)}건 · ${보고}/${assets.length}건`, { t: 축건('정산', '오류'), align: 'c' }, { t: 축건('정산', '경고'), align: 'c' }],
   ], [12, 34, 34, 10, 10]));
-  c.push(p('※ 집행률은 정산 원장(사업비 엑셀 반영분) 기준이다. BMS 집행액과 차이가 있으면 미반영 증빙이 있다는 뜻이므로 엑셀을 다시 올린다.', { size: 16, color: '595959', before: 60 }));
+  c.push(p(bmsExec ? `※ 사업비 집행은 BMS 정본(${bmsExec.BMS기준일시 || ''}) 기준. 증빙 원장 반영분 ${won(증빙집행)}원과의 차이는 증빙 미반영분(R-30).` : '※ BMS 연동 전 — 증빙 원장 기준 집행률.', { size: 16, color: '595959', before: 60 }));
 
   c.push(h2('3. 단위공사별 종결 현황'));
   const insBy = Object.fromEntries(ins.map((x) => [x.준공ID, x]));
@@ -279,14 +282,23 @@ function 종합보고() {
     }
   }
 
-  c.push(h2('5. 정산 — 보조비목별 집행'));
-  const 집행by = {};
-  for (const e of evidence) 집행by[`${e.비목코드}-${e.세목코드}`] = (집행by[`${e.비목코드}-${e.세목코드}`] || 0) + e.집행금액;
-  c.push(table(['보조비목', '보조세목', '예산집행계획', '집행액', '집행률'],
-    budget.map((b) => { const v = 집행by[`${b.비목코드}-${b.세목코드}`] || 0;
-      return [`${b.보조비목}(${b.비목코드})`, `${b.보조세목}(${b.세목코드})`, { t: won(b.예산집행계획), align: 'r' }, { t: won(v), align: 'r' }, { t: b.예산집행계획 ? ((v / b.예산집행계획) * 100).toFixed(1) + '%' : '-', align: 'c' }]; })
-      .concat([[{ t: '합계', align: 'c', bold: true, fill: 'F2F2F2', span: 2 }, { t: won(예산), align: 'r', bold: true, fill: 'F2F2F2' }, { t: won(집행), align: 'r', bold: true, fill: 'F2F2F2' }, { t: 예산 ? ((집행 / 예산) * 100).toFixed(1) + '%' : '-', align: 'c', bold: true, fill: 'F2F2F2' }]]),
-    [20, 22, 22, 22, 14]));
+  c.push(h2(bmsExec ? '5. 정산 — 사업비 집행(BMS 정본)' : '5. 정산 — 보조비목별 집행(증빙 원장)'));
+  if (bmsExec) {
+    c.push(table(['보조비목', '항목수', '예산', '집행', '잔액', '집행률'],
+      bmsExec.비목별.map((b) => [`${b.비목}(${b.비목코드 || '-'})`, { t: b.항목수, align: 'c' }, { t: won(b.예산), align: 'r' }, { t: won(b.집행), align: 'r' }, { t: won(b.잔액), align: 'r', ...(b.잔액 < 0 ? { color: 'C00000' } : {}) }, { t: (b.집행률 * 100).toFixed(1) + '%', align: 'c' }])
+        .concat([[{ t: '합계', align: 'c', bold: true, fill: 'F2F2F2' }, { t: bmsExec.항목.length, align: 'c', bold: true, fill: 'F2F2F2' }, { t: won(bmsExec.합계.예산), align: 'r', bold: true, fill: 'F2F2F2' }, { t: won(bmsExec.합계.집행), align: 'r', bold: true, fill: 'F2F2F2' }, { t: won(bmsExec.합계.잔액), align: 'r', bold: true, fill: 'F2F2F2' }, { t: (bmsExec.합계.집행률 * 100).toFixed(1) + '%', align: 'c', bold: true, fill: 'F2F2F2' }]]),
+      [24, 9, 18, 18, 18, 13]));
+    const 경고 = bmsExec.항목.filter((i) => i.품질경고);
+    if (경고.length) c.push(p(`※ BMS 데이터 확인 필요: ${경고.map((i) => `${i.항목명}(${i.품질경고.join(', ')})`).join(' / ')}`, { size: 16, color: 'C00000', before: 60 }));
+    c.push(p('※ 세목 단위 총괄명세서(증빙 원장 기준)는 별지 제3호 총괄명세서로 자동 생성된다.', { size: 16, color: '595959', before: 40 }));
+  } else {
+    const 집행by = {};
+    for (const e of evidence) 집행by[`${e.비목코드}-${e.세목코드}`] = (집행by[`${e.비목코드}-${e.세목코드}`] || 0) + e.집행금액;
+    c.push(table(['보조비목', '보조세목', '예산집행계획', '집행액', '집행률'],
+      budget.map((b) => { const v = 집행by[`${b.비목코드}-${b.세목코드}`] || 0;
+        return [`${b.보조비목}(${b.비목코드})`, `${b.보조세목}(${b.세목코드})`, { t: won(b.예산집행계획), align: 'r' }, { t: won(v), align: 'r' }, { t: b.예산집행계획 ? ((v / b.예산집행계획) * 100).toFixed(1) + '%' : '-', align: 'c' }]; }),
+      [20, 22, 22, 22, 14]));
+  }
 
   c.push(h2('6. 검증 지적사항(축별)'));
   const 행 = Object.values(규칙집계).sort((a, b) => ['준공', '이관', '정산'].indexOf(a.축) - ['준공', '이관', '정산'].indexOf(b.축) || b.오류 - a.오류);

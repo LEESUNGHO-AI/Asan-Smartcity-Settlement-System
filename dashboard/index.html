@@ -290,6 +290,27 @@ function render(d){
   const 질의 = d.미확정사항.filter(x => x.상태 !== '회신완료').map(x =>
     `<tr><td class="c">${esc(x.질의번호||'—')}</td><td>${esc(x.항목)}</td><td class="c hide-sm">${esc(x.확인처)}</td><td class="c">${esc(x.중요도)}</td></tr>`).join('');
 
+  const H = (d.사업비 && d.사업비.합계) || d.집행;
+  const B = d.사업비;
+  const 사업비표 = B ? `<section>
+    <h2>사업비 집행 현황<em>정본 BMS · ${esc(B.기준일시||'')} 기준 · 매일 자동 연동</em></h2>
+    <p class="lead">사업비 예산·집행은 BMS 예산관리 시스템에서 매일 가져옵니다(예산 = 집행 + 잔액). 증빙 원장 반영분은 ${억(B.증빙반영.집행)}억원(${pct(B.증빙반영.비율)}%)으로, 차이는 증빙 미반영분입니다(R-30).</p>
+    <table>
+      <thead><tr><th style="width:30%">보조비목</th><th>예산</th><th>집행</th><th class="hide-sm">잔액</th><th style="width:13%">집행률</th></tr></thead>
+      <tbody>${B.비목별.map(b => `<tr><td>${esc(b.비목)}(${esc(b.비목코드||'-')})</td>
+        <td class="n">${won(b.예산)}</td><td class="n">${won(b.집행)}</td><td class="n hide-sm">${won(b.잔액)}</td>
+        <td class="bar${b.집행>b.예산?' over':''}"><i style="width:${Math.min(b.집행률,1)*100}%"></i><span>${pct(b.집행률)}%</span></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td class="c">합계</td><td class="n">${won(B.합계.예산)}</td><td class="n">${won(B.합계.집행)}</td><td class="n hide-sm">${won(B.합계.잔액)}</td><td class="c">${pct(B.합계.집행률)}%</td></tr></tfoot>
+    </table>
+    <p class="lead" style="margin-top:16px">예산 상위 항목</p>
+    <table>
+      <thead><tr><th style="width:40%">항목</th><th style="width:16%" class="hide-sm">비목</th><th>예산</th><th style="width:13%">집행률</th><th style="width:10%">상태</th></tr></thead>
+      <tbody>${B.주요항목.map(i => `<tr><td>${esc(i.항목명)}</td><td class="c hide-sm">${esc(i.비목)}</td><td class="n">${won(i.예산)}</td>
+        <td class="bar"><i style="width:${Math.min(i.집행률,1)*100}%"></i><span>${pct(i.집행률)}%</span></td><td class="c">${esc(i.상태)}</td></tr>`).join('')}</tbody>
+    </table>
+    ${B.품질경고 ? `<p class="lead" style="color:var(--hold)">BMS 데이터 확인 필요 ${B.품질경고}건(잔액 음수·집행률 불일치) — BMS 에서 수정하면 다음 날 반영됩니다.</p>` : ''}
+  </section>` : '';
+
   // ── 준공 → 이관 → 정산 3축 ─────────────────────────
   const L = d.생애주기;
   const 칩 = (arr) => `<div class="steps">${(arr||[]).map(s => {
@@ -308,7 +329,7 @@ function render(d){
         아산시 인수완료 <b>${L.이관.인수완료}/${L.이관.대상}</b>건<br>
         운영주체 지정 <b>${L.이관.운영주체지정}</b>건 · 지적 <b>${축오류('이관')}</b>건</div>${칩(L.이관.단계)}</div>
       <div><div class="k">Ⅲ</div><div class="t">정산</div><div class="v">
-        집행률 <b>${pct(d.집행.집행률)}%</b> · 증빙 확정 <b>${L.정산.확정.toLocaleString('ko-KR')}/${L.정산.증빙.toLocaleString('ko-KR')}</b>건<br>
+        집행률 <b>${pct(H.집행률)}%</b>${B?` (BMS)`:''} · 증빙 반영 <b>${B?pct(B.증빙반영.비율)+'%':'-'}</b><br>증빙 확정 <b>${L.정산.확정.toLocaleString('ko-KR')}/${L.정산.증빙.toLocaleString('ko-KR')}</b>건<br>
         중요재산 취득보고 <b>${L.정산.취득보고}/${L.정산.중요재산}</b>건 · 미확정 기준정보 <b>${L.정산.기준정보미확정}</b>건</div></div>
     </div>
   </section>` : '';
@@ -360,16 +381,16 @@ function render(d){
   <div class="hero">
     <div class="hero-line">
       <div>
-        <div class="hero-rate">${pct(d.집행.집행률)}<small>%</small></div>
-        <div class="docmark" style="margin-top:6px">총사업비 대비 집행률</div>
+        <div class="hero-rate">${pct(H.집행률)}<small>%</small></div>
+        <div class="docmark" style="margin-top:6px">총사업비 대비 집행률 · ${d.사업비 ? "BMS 기준" : "증빙 원장 기준"}</div>
       </div>
       <div class="hero-nums">
-        집행 <b>${won(d.집행.집행)}원</b><br>
-        예산 ${won(d.집행.예산)}원 · 잔액 ${won(d.집행.잔액)}원
+        집행 <b>${won(H.집행)}원</b><br>
+        예산 ${won(H.예산)}원 · 잔액 ${won(H.잔액)}원
       </div>
     </div>
-    <div class="gauge"><i style="width:${pct(d.집행.집행률)}%"></i><span style="left:100%"></span></div>
-    <div class="gauge-note"><span>0</span><span>미집행 ${억(d.집행.잔액)}억원</span><span>${억(d.집행.예산)}억원</span></div>
+    <div class="gauge"><i style="width:${pct(H.집행률)}%"></i><span style="left:100%"></span></div>
+    <div class="gauge-note"><span>0</span><span>미집행 ${억(H.잔액)}억원</span><span>${억(H.예산)}억원</span></div>
   </div>
 
 ${삼축}
@@ -408,6 +429,8 @@ ${삼축}
   </section>` : ''}
 
   <div class="axis"><span>Ⅲ</span><b>정산</b><em>보조금 집행 확정 · 잔액 반납 · 증빙 보존</em></div>
+  ${사업비표}
+
 
   <section>
     <h2>정산 준비 상태<em>보조금 관리에 관한 법률 · 국고보조금 통합관리지침</em></h2>
@@ -423,7 +446,7 @@ ${삼축}
   </section>
 
   <section>
-    <h2>보조비목별 총괄명세서<em>행 배경의 채움이 집행률입니다</em></h2>
+    <h2>보조비목별 총괄명세서<em>증빙 원장 기준 · 행 배경의 채움이 집행률입니다</em></h2>
     <table>
       <thead><tr>
         <th style="width:17%">보조비목</th><th style="width:17%">보조세목</th>

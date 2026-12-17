@@ -15,6 +15,13 @@
 - 워크플로 `closeout.yml` — 원장 변경 시·매일 07:40 최종산출물 일괄 생성·커밋
 - 대시보드를 Ⅰ 준공 · Ⅱ 이관 · Ⅲ 정산 3축으로 재편, 3축 요약·준공검사 진행·이관 현황 추가
 
+### 추가 — 사업비 BMS 자동 연동
+- `scripts/import-bms.js` (`npm run bms`) — BMS 저장소 `data/budget.json` → `data/bms-execution.json`.
+  예산 = 집행 + 잔액(BMS '총예산' 은 변경분일 때가 있어 미사용). 실측 240억 / 집행 157.9억(65.8%) / 45개 항목
+- 검증규칙 R-30 — BMS 집행 ↔ 증빙 원장 대사 차이, BMS 항목 무결성(잔액 음수·집행률 불일치)
+- 대시보드 집행률·3축 카드·종결 추진현황이 BMS 기준으로 표시. 증빙 원장 반영률을 함께 표시
+- 워크플로 `dashboard`·`connect`·`closeout` 에 BMS 연동 단계 추가(매일)
+
 ### 수정
 - `package.json` 에 `docx` 의존성 추가. 기존 생성기 3종이 `require('docx')` 하지만 의존성에 없어
   Actions(`npm ci`)에서 `|| true` 로 조용히 실패하고 있었음

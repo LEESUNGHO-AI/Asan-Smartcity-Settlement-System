@@ -26,7 +26,9 @@ jobs:
       - run: pip install openpyxl
 
       - name: 단위시스템 → 원장 연동
-        run: node scripts/connect-units.js > connect.log 2>&1 || true
+        run: |
+          node scripts/import-bms.js > connect.log 2>&1 || true
+          node scripts/connect-units.js >> connect.log 2>&1 || true
       - run: cat connect.log
 
       - name: 산출물·대시보드 갱신

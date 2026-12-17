@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leesungho-ai.github.io/asan-sms/schema/bms-execution.schema.json",
+  "title": "BMS 사업비 집행 스냅숏",
+  "description": "scripts/import-bms.js 가 BMS 저장소에서 매일 가져오는 사업비 예산·집행 정본. 손으로 고치지 않는다.",
+  "type": "object",
+  "required": ["출처", "갱신일시", "총사업비", "합계", "비목별", "항목"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "출처": { "type": "string" },
+    "BMS기준일시": { "type": ["string", "null"] },
+    "갱신일시": { "$ref": "common.schema.json#/$defs/일시" },
+    "총사업비": { "type": "number", "minimum": 0 },
+    "합계": {
+      "type": "object",
+      "required": ["예산", "집행", "잔액", "집행률"],
+      "properties": { "예산": { "type": "number" }, "집행": { "type": "number" }, "잔액": { "type": "number" }, "집행률": { "type": "number" } }
+    },
+    "재원": { "type": "array", "items": { "type": "object", "properties": { "재원": { "type": "string" }, "비율": { "type": "number" }, "금액": { "type": "number" } } } },
+    "비목별": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["비목", "예산", "집행", "잔액", "집행률"],
+        "properties": {
+          "비목": { "type": "string" }, "비목코드": { "type": ["string", "null"] },
+          "예산": { "type": "number" }, "집행": { "type": "number" }, "잔액": { "type": "number" },
+          "집행률": { "type": "number" }, "항목수": { "type": "integer" }
+        }
+      }
+    },
+    "항목": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["항목명", "예산", "집행", "잔액"],
+        "properties": {
+          "항목명": { "type": "string" }, "비목": { "type": "string" }, "비목코드": { "type": ["string", "null"] },
+          "상태": { "type": "string" }, "예산": { "type": "number" }, "집행": { "type": "number" },
+          "잔액": { "type": "number" }, "집행률": { "type": "number" },
+          "품질경고": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

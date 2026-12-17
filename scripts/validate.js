@@ -55,6 +55,7 @@ function validateSchemas() {
     ['data/completion.json', 'completion.schema.json'],
     ['data/inspection.json', 'inspection.schema.json'],
     ['data/handover.json', 'handover.schema.json'],
+    ...(fs.existsSync(path.join(ROOT, 'data/bms-execution.json')) ? [['data/bms-execution.json', 'bms-execution.schema.json']] : []),
   ];
 
   for (const [dataFile, schemaFile] of pairs) {
@@ -342,6 +343,22 @@ function validateRules() {
     if (c.상태 === '인계완료') {
       const 미보고 = as.filter((a) => a.단위사업 === c.단위사업 && !(a.보고 && a.보고.취득보고일));
       if (미보고.length) error('R-29', c.준공ID, `아산시 인수 완료 단위사업의 중요재산 ${미보고.length}건 취득보고 미완료 — 정산 불가`, '통합관리지침 §46①');
+    }
+  }
+
+  // ── R-30 사업비 정본(BMS) ↔ 증빙 원장 대사 ─────────────
+  if (fs.existsSync(path.join(ROOT, 'data/bms-execution.json'))) {
+    const bms = read('data/bms-execution.json');
+    const 증빙합 = ev.reduce((s, e) => s + (e.집행금액 || 0), 0);
+    const 차이 = bms.합계.집행 - 증빙합;
+    if (Math.abs(차이) > bms.합계.집행 * 0.01) {
+      warn('R-30', 'BMS↔증빙', `BMS 집행 ${won(bms.합계.집행)} vs 증빙 원장 ${won(증빙합)} — 차이 ${won(차이)} (증빙 미반영분)`, '보조금법 §27 / 작성지침 §5');
+    }
+    if (bms.합계.예산 !== bms.총사업비) {
+      warn('R-30', 'BMS', `BMS 항목 예산 합계 ${won(bms.합계.예산)} ≠ 총사업비 ${won(bms.총사업비)}`, 'BMS 데이터 무결성');
+    }
+    for (const i of bms.항목.filter((x) => x.품질경고)) {
+      warn('R-30', `BMS/${i.항목명}`, i.품질경고.join(', '), 'BMS 데이터 무결성');
     }
   }
 

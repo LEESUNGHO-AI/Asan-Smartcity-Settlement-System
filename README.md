@@ -8,6 +8,9 @@
 > **원칙적으로는 private 운영을 권한다.** 참여인력·평가위원의 성명과 생년월일,
 > 거래처 사업자등록번호가 포함된다. 공개 전환·Fork·Transfer 금지. → [SECURITY.md](SECURITY.md)
 
+> **운영 결정(2026. 12. 17.)** — 저장소는 Public 으로 운영한다. 사업비 예산·집행은 **BMS 저장소에서 매일 자동으로 가져온다**
+> (`scripts/import-bms.js` → `data/bms-execution.json`). 엑셀 업로드는 증빙 단위 명세(별지 4호 등)가 필요할 때만 쓴다.
+
 ### 👉 처음 구축하신다면 **[START-HERE.md](START-HERE.md)** 부터 보십시오. 터미널 없이 화면만으로 끝납니다.
 
 **`data/*.json`이 정산 데이터의 정본(Single Source of Truth)이다.**
@@ -32,9 +35,10 @@ Notion·Slack·Excel은 입력 채널이자 조회 화면이며, 값이 충돌�
 |---|---|---|---|
 | Ⅰ 준공 | `completion.json` · `inspection.json` | 준공검사조서·검수조서·인계인수서, 준공검사 개별검사표, 실시현황/결과보고 | R-09 · R-12 · R-26 |
 | Ⅱ 이관 | `handover.json` | 인계·인수 패키지(단위공사별), 이관 총괄표 | R-27 · R-28 |
-| Ⅲ 정산 | `evidence` · `budget` · `contracts` · `assets` | 별지 1~4호, 집행결과 양식, 종합 엑셀, **사업 종결 추진현황(3축 종합)** | R-01~R-25 · R-29 |
+| Ⅲ 정산 | `bms-execution`(사업비 정본, BMS 자동) · `evidence` · `budget` · `contracts` · `assets` | 별지 1~4호, 집행결과 양식, 종합 엑셀, **사업 종결 추진현황(3축 종합)** | R-01~R-25 · R-29 · R-30(BMS↔증빙 대사) |
 
 ```bash
+npm run bms               # BMS 사업비 → data/bms-execution.json
 npm run closeout          # 준공검사·이관 패키지·종결 추진현황 DOCX → output/
 ```
 

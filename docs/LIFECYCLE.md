@@ -24,7 +24,8 @@
 | 준공 | `data/completion.json` | Notion 준공산출물 DB → 매일 동기화 | 유형별 필수문서 확보(R-09) |
 | 준공 | `data/inspection.json` | PR(수기) | 준공검사 실시 과정. Notion 동기화가 덮어쓰지 않도록 분리 |
 | 이관 | `data/handover.json` | PR(수기) | 단위공사별 인계 패키지·단계 |
-| 정산 | `data/evidence.json` 외 | 사업비 엑셀·Notion | 기존 정산 원장 |
+| 정산 | `data/bms-execution.json` | BMS 저장소 → 매일 자동 | 사업비 예산·집행 정본 |
+| 정산 | `data/evidence.json` 외 | 사업비 엑셀·Notion | 증빙 단위 원장(법정서식 명세) |
 
 세 원장은 **준공ID(CP-YYYY-NNNN)** 로 연결된다. 검사ID는 `IN-`, 이관ID는 `HO-` 로 채번하며 재사용하지 않는다.
 

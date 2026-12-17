@@ -73,6 +73,7 @@ try {
     'R-27': '준공 후 아산시 이관 미완료',
     'R-28': '이관 패키지 자산 누락',
     'R-29': '인수 단위사업 중요재산 취득보고 미완료',
+    'R-30': 'BMS 사업비 ↔ 증빙 원장 대사 차이',
     'SCHEMA': '데이터 구조 위반',
   };
   검증 = {
@@ -176,6 +177,18 @@ const 이관 = handover.map((h) => ({
   무상유지보수_년: (h.하자담보 || {}).무상유지보수_년 ?? null,
 }));
 const 확정증빙 = evidence.filter((e) => e.검토상태 === '확정').length;
+
+// ── 사업비 정본: BMS (scripts/import-bms.js) ─────────────
+const bmsExec = 있으면('data/bms-execution.json', '합계') ? read('data/bms-execution.json') : null;
+const 증빙집행 = evidence.reduce((s, e) => s + (e.집행금액 || 0), 0);
+const 사업비 = bmsExec ? {
+  출처: 'BMS', 기준일시: bmsExec.BMS기준일시, 총사업비: bmsExec.총사업비,
+  합계: bmsExec.합계, 재원: bmsExec.재원 || [], 비목별: bmsExec.비목별,
+  주요항목: [...bmsExec.항목].sort((a, b) => b.예산 - a.예산).slice(0, 15)
+    .map((i) => ({ 항목명: i.항목명, 비목: i.비목, 비목코드: i.비목코드, 예산: i.예산, 집행: i.집행, 집행률: i.집행률, 상태: i.상태 })),
+  품질경고: bmsExec.항목.filter((i) => i.품질경고).length,
+  증빙반영: { 집행: 증빙집행, 비율: bmsExec.합계.집행 ? 증빙집행 / bmsExec.합계.집행 : 0 },
+} : null;
 const 생애주기 = {
   축: lifecycle.map((x) => ({ 코드: x.코드, 명칭: x.명칭, 목적: x.목적 })),
   준공: {
@@ -193,6 +206,8 @@ const 생애주기 = {
     단계: 단계집계('H', handover),
   },
   정산: {
+    집행률: 사업비 ? 사업비.합계.집행률 : null,
+    증빙반영률: 사업비 ? 사업비.증빙반영.비율 : null,
     증빙: evidence.length, 확정: 확정증빙,
     중요재산: assets.length, 취득보고: assets.filter((a) => a.보고 && a.보고.취득보고일).length,
     기준정보미확정: (base.미확정사항 || []).filter((x) => x.상태 !== '회신완료').length,
@@ -282,6 +297,7 @@ const out = {
         취득가액: a.취득가액, 취득일: a.취득일, 처분제한: (a.처분제한 || {}).기간_년, 보고: !!(a.보고 && a.보고.취득보고일) })),
   },
   준공,
+  사업비,
   생애주기,
   준공검사,
   이관,
@@ -307,4 +323,5 @@ fs.writeFileSync(path.join(ROOT, 'dashboard/data.json'), 직렬.length > 0 ? JSO
 console.log('dashboard/data.json 생성 완료');
 console.log(`  비목 ${비목별.length}개 · 증빙 ${evidence.length}건 · 검증 오류 ${검증.오류} 경고 ${검증.경고}`);
 console.log(`  집행률 ${(out.집행.집행률 * 100).toFixed(1)}% (${총집행.toLocaleString('ko-KR')} / ${총예산.toLocaleString('ko-KR')})`);
+if (사업비) console.log(`  사업비(BMS) 집행률 ${(사업비.합계.집행률 * 100).toFixed(1)}% · 증빙 반영 ${(사업비.증빙반영.비율 * 100).toFixed(1)}%`);
 console.log('  개인정보 검사 통과 — 성명·생년월일·사업자등록번호 미포함');

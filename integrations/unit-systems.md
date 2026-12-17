@@ -7,7 +7,7 @@
 
 | 시스템 | 데이터 URL | 정산에 반영 | 갱신 |
 |---|---|---|---|
-| BMS 예산관리 | `.../BMS-/main/data/budget.json` | 재원(국비/도비/시비) 안분 → R-24 해소 | 매일 |
+| BMS 예산관리 | `.../BMS-/main/data/budget.json` | **사업비 정본** `data/bms-execution.json`(import-bms.js) · 재원 안분 → R-24 해소 | 매일 |
 | WBS 진척 | `.../WBS/main/data/summary-data.json` | 준공 물리적 진도율 | 매일 |
 | HR 포털 | `.../HR-Management-Portal/main/data/hr.json` | 참여인력 59명·참여율 | 매일 |
 | 자산관리 | `.../asset-management/main/data/assets.json` | 중요재산 98건 (Notion 경유) | 수시 |

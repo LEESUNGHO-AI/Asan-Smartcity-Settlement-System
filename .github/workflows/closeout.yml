@@ -3,7 +3,7 @@ name: 최종산출물 생성 (준공·이관·정산)
 # 원장이 바뀌거나 매일 아침, 사업 종결 3축의 최종산출물을 output/ 에 다시 만든다.
 #   Ⅰ 준공  준공서류(조서·검수·인계) · 준공검사 개별검사표 · 실시현황/결과보고
 #   Ⅱ 이관  인계·인수 패키지 · 이관 총괄표
-#   Ⅲ 정산  법정서식(별지 1~4호) · 종합 엑셀 · 사업 종결 추진현황 보고
+#   Ⅲ 정산  사업비(BMS 정본) · 법정서식(별지 1~4호) · 종합 엑셀 · 사업 종결 추진현황 보고
 # 사람이 할 일은 data/*.json 을 PR 로 고치는 것뿐이다.
 
 on:
@@ -56,6 +56,11 @@ jobs:
             echo "is_public=true" >> $GITHUB_OUTPUT
           fi
 
+      - name: 사업비 연동 (BMS 정본) · 단위시스템 연동
+        run: |
+          node scripts/import-bms.js || echo "::warning::BMS 연동 실패 — 기존 스냅숏 사용"
+          node scripts/connect-units.js || true
+
       - name: 법정요건 검증 (준공·이관·정산 규칙 포함)
         run: |
           node scripts/validate.js --json > validation-report.json || true
@@ -83,12 +88,12 @@ jobs:
 
       - name: 커밋
         run: |
-          if git diff --quiet dashboard/ && [ -z "$(git status --porcelain output/ 2>/dev/null)" ]; then
+          if git diff --quiet data/ dashboard/ && [ -z "$(git status --porcelain output/ 2>/dev/null)" ]; then
             echo "변경 없음"; exit 0
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dashboard/ output/
+          git add data/bms-execution.json dashboard/ output/
           git commit -m "chore: 최종산출물 갱신 — 준공·이관·정산 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST)"
           git pull --rebase origin main
           git push
