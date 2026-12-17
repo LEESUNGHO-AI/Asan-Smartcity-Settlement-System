@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leesungho-ai.github.io/asan-sms/schema/inspection.schema.json",
+  "title": "준공검사 실시대장",
+  "description": "준공검사의 실시 과정(준공계 → 검사계획 → 현장검사 → 지적·재검사 → 조서)을 기록한다. completion.json(필수문서 확보, Notion 동기화)과 분리해 동기화가 덮어쓰지 않게 한다. 준공ID로 연결.",
+  "type": "object",
+  "required": [
+    "레코드"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "갱신일시": {
+      "$ref": "common.schema.json#/$defs/일시"
+    },
+    "레코드": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "검사ID",
+          "준공ID",
+          "단위사업",
+          "대상명",
+          "단계",
+          "감사추적"
+        ],
+        "properties": {
+          "검사ID": {
+            "type": "string",
+            "pattern": "^IN-[0-9]{4}-[0-9]{4}$"
+          },
+          "준공ID": {
+            "type": "string",
+            "pattern": "^CP-[0-9]{4}-[0-9]{4}$"
+          },
+          "단위사업": {
+            "$ref": "common.schema.json#/$defs/단위사업코드"
+          },
+          "계약번호": {
+            "type": "string",
+            "description": "나라장터 계약번호"
+          },
+          "대상명": {
+            "type": "string",
+            "minLength": 1
+          },
+          "수행사": {
+            "type": "string"
+          },
+          "계약기간": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "착수일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              },
+              "완료일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              }
+            }
+          },
+          "준공계제출일": {
+            "$ref": "common.schema.json#/$defs/날짜"
+          },
+          "계획보고": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "기관": {
+                "type": "string"
+              },
+              "문서번호": {
+                "type": "string"
+              },
+              "시행일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              }
+            }
+          },
+          "검사기간": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "시작",
+              "종료"
+            ],
+            "properties": {
+              "시작": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              },
+              "종료": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              }
+            }
+          },
+          "검사자": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "공개 저장소이므로 성명은 적지 않는다(기관·자격만)",
+            "properties": {
+              "기관": {
+                "type": "string"
+              },
+              "자격": {
+                "type": "string"
+              }
+            }
+          },
+          "입회": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "일정": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "차수",
+                "일자",
+                "내용"
+              ],
+              "properties": {
+                "차수": {
+                  "type": "string"
+                },
+                "일자": {
+                  "$ref": "common.schema.json#/$defs/날짜"
+                },
+                "내용": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "단계": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "코드",
+                "상태"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "코드": {
+                  "type": "string",
+                  "pattern": "^[CHS][0-9]$"
+                },
+                "상태": {
+                  "type": "string",
+                  "enum": [
+                    "미착수",
+                    "진행중",
+                    "완료",
+                    "해당없음"
+                  ]
+                },
+                "일자": {
+                  "$ref": "common.schema.json#/$defs/날짜"
+                },
+                "문서번호": {
+                  "type": "string"
+                },
+                "비고": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "대상설비": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "설비ID",
+                "검사표"
+              ],
+              "properties": {
+                "설비ID": {
+                  "type": "string"
+                },
+                "구간": {
+                  "type": "string"
+                },
+                "형식": {
+                  "type": "string"
+                },
+                "검사표": {
+                  "type": "string",
+                  "description": "codes/inspection-checklists.json 검사표 키"
+                },
+                "판정": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "A",
+                    "U/A",
+                    "N/A",
+                    null
+                  ]
+                },
+                "검사일": {
+                  "$ref": "common.schema.json#/$defs/날짜"
+                },
+                "비고": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "장비수량": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "분야",
+                "품목",
+                "계획"
+              ],
+              "properties": {
+                "분야": {
+                  "type": "string"
+                },
+                "품목": {
+                  "type": "string"
+                },
+                "계획": {
+                  "type": "string"
+                },
+                "확인": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "비고": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "지적사항": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "번호",
+                "대상ID",
+                "내용",
+                "상태"
+              ],
+              "properties": {
+                "번호": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "대상ID": {
+                  "type": "string"
+                },
+                "내용": {
+                  "type": "string"
+                },
+                "근거": {
+                  "type": "string"
+                },
+                "조치": {
+                  "type": "string"
+                },
+                "담당": {
+                  "type": "string"
+                },
+                "기한": {
+                  "$ref": "common.schema.json#/$defs/날짜"
+                },
+                "재검사일": {
+                  "$ref": "common.schema.json#/$defs/날짜"
+                },
+                "상태": {
+                  "type": "string",
+                  "enum": [
+                    "미조치",
+                    "조치중",
+                    "조치완료",
+                    "재검사합격"
+                  ]
+                }
+              }
+            }
+          },
+          "결과": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "판정": {
+                "type": "string",
+                "enum": [
+                  "합격",
+                  "조건부합격",
+                  "불합격"
+                ]
+              },
+              "조서작성일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              },
+              "보고일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              },
+              "문서번호": {
+                "type": "string"
+              }
+            }
+          },
+          "계획서검토의견": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "검사계획서 자체의 오기·불일치 등 PMO 검토의견"
+          },
+          "비고": {
+            "type": "string"
+          },
+          "감사추적": {
+            "$ref": "common.schema.json#/$defs/감사추적"
+          }
+        }
+      }
+    }
+  }
+}

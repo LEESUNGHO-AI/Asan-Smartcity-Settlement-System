@@ -24,6 +24,25 @@ Notion·Slack·Excel은 입력 채널이자 조회 화면이며, 값이 충돌�
 
 ---
 
+## 사업 종결 3축 — 준공 → 이관 → 정산
+
+이 시스템은 사업을 닫는 순서대로 구성된다. 자세한 단계·근거는 [docs/LIFECYCLE.md](docs/LIFECYCLE.md).
+
+| 축 | 원장 | 자동 산출물 (`closeout.yml`) | 검증 |
+|---|---|---|---|
+| Ⅰ 준공 | `completion.json` · `inspection.json` | 준공검사조서·검수조서·인계인수서, 준공검사 개별검사표, 실시현황/결과보고 | R-09 · R-12 · R-26 |
+| Ⅱ 이관 | `handover.json` | 인계·인수 패키지(단위공사별), 이관 총괄표 | R-27 · R-28 |
+| Ⅲ 정산 | `evidence` · `budget` · `contracts` · `assets` | 별지 1~4호, 집행결과 양식, 종합 엑셀, **사업 종결 추진현황(3축 종합)** | R-01~R-25 · R-29 |
+
+```bash
+npm run closeout          # 준공검사·이관 패키지·종결 추진현황 DOCX → output/
+```
+
+원장을 PR 로 고치면 `최종산출물 생성 (준공·이관·정산)` 워크플로가 위 문서를 모두 다시 만들어 `output/` 에 커밋하고
+대시보드를 갱신한다(매일 07:40 KST 정기 실행 포함).
+
+---
+
 ## 왜 GitHub이 정본인가
 
 정산은 2031년까지 감사 대응이 필요하다. 감사에서 문제가 되는 것은 "지금 값이 얼마인가"가 아니라
@@ -46,7 +65,7 @@ Notion·Slack·Excel은 입력 채널이자 조회 화면이며, 값이 충돌�
 ```
 source/     ★사업비 엑셀을 여기에 올리면 나머지는 자동★
 dashboard/  공개 대시보드 (집계값만)
-schema/     JSON Schema 7종 — 데이터 구조의 법률적 정의
+schema/     JSON Schema 9종 — 데이터 구조의 법률적 정의
   common          공통 타입·열거값 (기관·비목·재원·지급처·증빙유형)
   baseline        협약·교부결정·법정 임계값·미확정사항
   budget          비목·세목별 예산집행계획(A)
@@ -54,6 +73,8 @@ schema/     JSON Schema 7종 — 데이터 구조의 법률적 정의
   contracts       계약대장
   assets          중요재산대장
   completion      준공산출물 대장
+  inspection      준공검사 실시대장 (검사계획·설비별 판정·지적사항)
+  handover        이관(인수인계) 대장 (패키지·H1~H7 단계)
 
 codes/      코드 마스터 — 기관, 단위사업, 보조비목·세목, 준공문서, 재원
 data/       ★정본★ 원장 데이터

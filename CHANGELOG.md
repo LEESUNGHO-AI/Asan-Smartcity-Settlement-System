@@ -2,6 +2,27 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)
 
+## [0.7.0] — 2026-12-17
+
+### 추가 — 준공 → 이관 → 정산 3축 체계
+- `codes/lifecycle.json` — 종결 3축 단계 정의(C1~C8 · H1~H7 · S1~S8), 주체·산출서류·근거
+- `codes/inspection-checklists.json` — 스마트폴 통합형·일반형·분전함 개별 검사표(한국정보기술단 준공검사 계획서 4장)
+- `schema/inspection.schema.json` · `data/inspection.json` — 준공검사 실시대장. 스마트폴(IN-2026-0001, 12.22~12.29) 등록,
+  폴 15기 + 분전함 대상설비, 일정 D1~D5, 계획서 검토의견 7건
+- `schema/handover.schema.json` · `data/handover.json` — 이관대장 12건(준공ID 1:1), 인수기관 아산시
+- 검증규칙 R-26(준공검사 실시) · R-27(준공 후 이관) · R-28(이관 자산 누락) · R-29(인수 후 취득보고)
+- `scripts/generate-closeout.js` — 개별검사표 · 검사 실시현황/결과보고 · 인계·인수 패키지 · 이관 총괄표 · 사업 종결 추진현황 DOCX
+- 워크플로 `closeout.yml` — 원장 변경 시·매일 07:40 최종산출물 일괄 생성·커밋
+- 대시보드를 Ⅰ 준공 · Ⅱ 이관 · Ⅲ 정산 3축으로 재편, 3축 요약·준공검사 진행·이관 현황 추가
+
+### 수정
+- `package.json` 에 `docx` 의존성 추가. 기존 생성기 3종이 `require('docx')` 하지만 의존성에 없어
+  Actions(`npm ci`)에서 `|| true` 로 조용히 실패하고 있었음
+- 대시보드 하단 '원장은 비공개 저장소' 문구 삭제 — 실제 저장소가 공개 상태
+
+### 분리 원칙
+- `completion.json` 은 Notion 동기화가 레코드를 다시 쓰므로, 검사 실시·이관 기록은 별도 원장에 둔다
+
 ## [0.6.0] — 2026-09-02
 
 ### 추가

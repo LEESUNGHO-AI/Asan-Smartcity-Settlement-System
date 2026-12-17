@@ -53,6 +53,8 @@ function validateSchemas() {
     ['data/contracts.json', 'contracts.schema.json'],
     ['data/assets.json', 'assets.schema.json'],
     ['data/completion.json', 'completion.schema.json'],
+    ['data/inspection.json', 'inspection.schema.json'],
+    ['data/handover.json', 'handover.schema.json'],
   ];
 
   for (const [dataFile, schemaFile] of pairs) {
@@ -274,6 +276,72 @@ function validateRules() {
     if (결손.length) {
       const lvl = c.상태 === '준공완료' || c.상태 === '인계완료' ? error : warn;
       lvl('R-09', c.준공ID, `준공 필수문서 ${결손.length}/${필수.length}건 결손: ${결손.join(', ')}`, '지방계약법 준용 / 협약');
+    }
+  }
+
+  // ── R-26~R-29 준공 → 이관 → 정산 연계 (codes/lifecycle.json) ──
+  const ins = fs.existsSync(path.join(ROOT, 'data/inspection.json')) ? read('data/inspection.json').레코드 : [];
+  const ho = fs.existsSync(path.join(ROOT, 'data/handover.json')) ? read('data/handover.json').레코드 : [];
+  const 오늘 = new Date().toISOString().slice(0, 10);
+  const 종료일 = base.사업.사업기간.종료일;
+  const cpIds = new Set(cp.map((c) => c.준공ID));
+  const insBy = Object.fromEntries(ins.map((x) => [x.준공ID, x]));
+  const hoBy = Object.fromEntries(ho.map((x) => [x.준공ID, x]));
+  const 단계완료 = (rec, code) => (rec?.단계 || []).some((d) => d.코드 === code && ['완료', '해당없음'].includes(d.상태));
+
+  for (const x of [...ins, ...ho]) {
+    if (!cpIds.has(x.준공ID)) error('R-26', x.검사ID || x.이관ID, `존재하지 않는 준공ID ${x.준공ID} 참조`, '참조무결성');
+  }
+  // R-26 준공검사 실시 관리
+  for (const x of ins) {
+    if (x.검사기간 && x.검사기간.종료 < 오늘 && !x.결과?.판정) {
+      warn('R-26', x.검사ID, `검사기간(${x.검사기간.종료}) 경과 — 준공검사 결과(조서) 미기록`, '지방계약법 §17 준용');
+    }
+    if (x.검사기간 && x.검사기간.종료 > 종료일) {
+      warn('R-26', x.검사ID, `검사 종료(${x.검사기간.종료})가 사업기간 종료일(${종료일}) 이후 — 연장 승인 필요`, '보조금법 §22 / 협약');
+    }
+    for (const f of x.지적사항 || []) {
+      if (f.기한 && f.기한 < 오늘 && !['조치완료', '재검사합격'].includes(f.상태)) {
+        warn('R-26', `${x.검사ID}#${f.번호}`, `지적사항 조치기한(${f.기한}) 경과 — ${f.대상ID}`, '준공검사 실시계획');
+      }
+    }
+    const 불합격 = (x.대상설비 || []).filter((e) => e.판정 === 'U/A');
+    if (x.결과?.판정 === '합격' && 불합격.length) {
+      error('R-26', x.검사ID, `불합격(U/A) 설비 ${불합격.length}건이 남아 있는데 합격 판정`, '지방계약법 §17 준용');
+    }
+  }
+  for (const c of cp) {
+    if (['준공검사대기', '준공완료', '인계완료'].includes(c.상태) && !insBy[c.준공ID]) {
+      warn('R-26', c.준공ID, `${c.상태} 상태이나 준공검사 실시기록(data/inspection.json) 없음`, '지방계약법 §17 준용');
+    }
+  }
+  // R-27 준공 후 이관 미완료
+  for (const c of cp) {
+    const h = hoBy[c.준공ID];
+    if (['준공완료', '인계완료'].includes(c.상태) && !h) {
+      error('R-27', c.준공ID, '준공완료이나 이관대장(data/handover.json) 미등록', '협약 §5① 재산 귀속');
+      continue;
+    }
+    if (!h) continue;
+    if (c.상태 === '인계완료' && !단계완료(h, 'H5')) {
+      error('R-27', h.이관ID, '인계완료로 표시되었으나 아산시 인수 확인(H5) 미완료', '협약 §5①');
+    } else if (c.상태 === '준공완료' && h.상태 !== '인수완료') {
+      warn('R-27', h.이관ID, `준공완료 — 이관 ${(h.단계 || []).filter((d) => d.상태 === '완료').length}/7단계 진행, 아산시 인수 전`, '협약 §5①');
+    }
+  }
+  // R-28 이관 대상 자산 누락 — 자산이 있는 단위사업인데 이관 패키지에 장비(자산)가 없다
+  // (같은 단위사업의 이관 건 중 하나라도 장비(자산)를 담으면 충족)
+  const 자산건수 = {};
+  for (const a of as) 자산건수[a.단위사업] = (자산건수[a.단위사업] || 0) + 1;
+  for (const [단위, n] of Object.entries(자산건수)) {
+    const 담음 = ho.some((h) => h.단위사업 === 단위 && (h.패키지 || []).some((p) => p.구분 === '장비(자산)'));
+    if (!담음) warn('R-28', 단위, `중요재산 ${n}건이 있으나 어느 이관 건의 패키지에도 '장비(자산)' 없음`, '보조금법 §35 / 협약 §5①');
+  }
+  // R-29 준공 → 정산 연결: 준공 확인(C8) 전 정산 확정 금지, 인수 후 중요재산 취득보고 필수
+  for (const c of cp) {
+    if (c.상태 === '인계완료') {
+      const 미보고 = as.filter((a) => a.단위사업 === c.단위사업 && !(a.보고 && a.보고.취득보고일));
+      if (미보고.length) error('R-29', c.준공ID, `아산시 인수 완료 단위사업의 중요재산 ${미보고.length}건 취득보고 미완료 — 정산 불가`, '통합관리지침 §46①');
     }
   }
 
