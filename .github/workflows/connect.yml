@@ -28,6 +28,7 @@ jobs:
       - name: 단위시스템 → 원장 연동
         run: |
           node scripts/import-bms.js > connect.log 2>&1 || true
+          node scripts/import-wbs.js >> connect.log 2>&1 || true
           node scripts/connect-units.js >> connect.log 2>&1 || true
       - run: cat connect.log
 
