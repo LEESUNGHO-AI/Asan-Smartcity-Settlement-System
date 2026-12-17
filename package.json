@@ -1,6 +1,6 @@
 {
   "name": "asan-smartcity-settlement-system",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "아산시 강소형 스마트시티 조성사업 정산시스템 — GitHub 원장(Single Source of Truth)",
   "private": true,
   "scripts": {
@@ -21,6 +21,7 @@
     "completion": "node scripts/generate-completion.js",
     "closeout": "node scripts/generate-closeout.js",
     "bms": "node scripts/import-bms.js",
+    "sources": "node scripts/import-slack-sources.js",
     "wbs": "node scripts/import-wbs.js",
     "sync:evidence": "node scripts/sync-notion.js --only evidence",
     "legal": "node scripts/generate-legal-forms.js",

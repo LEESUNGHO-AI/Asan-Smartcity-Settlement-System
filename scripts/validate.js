@@ -56,6 +56,7 @@ function validateSchemas() {
     ['data/inspection.json', 'inspection.schema.json'],
     ['data/handover.json', 'handover.schema.json'],
     ...(fs.existsSync(path.join(ROOT, 'data/bms-execution.json')) ? [['data/bms-execution.json', 'bms-execution.schema.json']] : []),
+    ...(fs.existsSync(path.join(ROOT, 'data/source-register.json')) ? [['data/source-register.json', 'source-register.schema.json']] : []),
   ];
 
   for (const [dataFile, schemaFile] of pairs) {
