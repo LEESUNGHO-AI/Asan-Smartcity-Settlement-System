@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "source-register.schema.json",
+  "title": "원본 접수대장 (Slack #준공서류 채널)",
+  "type": "object",
+  "required": ["채널", "레코드"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "설명": { "type": "string" },
+    "채널": { "type": "string" },
+    "갱신일시": { "type": ["string", "null"] },
+    "레코드": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["파일ID", "파일명", "게시일시"],
+        "additionalProperties": false,
+        "properties": {
+          "파일ID": { "type": "string" },
+          "파일명": { "type": "string" },
+          "제목": { "type": ["string", "null"] },
+          "형식": { "type": ["string", "null"] },
+          "크기": { "type": ["integer", "null"] },
+          "게시일시": { "type": "string" },
+          "준공ID": { "type": ["string", "null"], "pattern": "^CP-\\d{4}-\\d{4}$" },
+          "문서명": { "type": ["string", "null"] },
+          "판별": { "enum": ["자동", "수기", "미분류"] },
+          "반영": { "type": ["string", "null"], "description": "이 원본으로 갱신한 원장·코드 파일" },
+          "비고": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

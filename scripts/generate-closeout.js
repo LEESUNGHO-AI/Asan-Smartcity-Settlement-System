@@ -40,6 +40,9 @@ const ho = opt('data/handover.json', '레코드');
 const life = read('codes/lifecycle.json').축;
 const checklists = read('codes/inspection-checklists.json');
 const subs = read('codes/subprojects.json').코드;
+const content = fs.existsSync(path.join(ROOT, 'codes/project-content.json')) ? read('codes/project-content.json') : { 단위공사: {} };
+const profile = fs.existsSync(path.join(ROOT, 'codes/project-profile.json')) ? read('codes/project-profile.json') : null;
+const src = opt('data/source-register.json', '레코드');
 const subName = (c) => (subs.find((s) => s.코드 === c) || {}).명칭 || c;
 const 축 = Object.fromEntries(life.map((x) => [x.코드, x]));
 const 단계명 = (code) => { for (const a of life) { const s = a.단계.find((x) => x.코드 === code); if (s) return s.명칭; } return code; };
@@ -252,7 +255,13 @@ function 종합보고() {
     ['사업기간', `${kdate(base.사업.사업기간.개시일)} ~ ${kdate(base.사업.사업기간.종료일)}${base.사업.사업기간.confirmed ? '' : ' (미확정)'}`],
     ['총사업비', `${won(base.사업.총사업비.금액)}원 (국비 50% · 시비 38% · 도비 12%)`],
     ['수행체계', '아산시(보조사업자) — 제일엔지니어링(직접보조·PMO) — 호서대·충남연구원·KAIST(간접보조)'],
-    ['종결 순서', '준공(C1~C8) → 이관(H1~H7) → 정산(S1~S8) · codes/lifecycle.json'],
+    ...(profile ? [
+      ['비　　전', [profile.부제 || profile.브랜드, profile.비전 || ''].filter(Boolean).join(' — ')],
+      ['기간 연장', profile.사업기간 && profile.사업기간.연장 ? `${kdate(profile.사업기간.연장.신청종료일)}까지 연장 신청 (${profile.사업기간.연장.상태})` : '-'],
+      ['운영기간', profile.운영기간 ? `${kdate(profile.운영기간.개시 || profile.운영기간.개시일)} ~ ${kdate(profile.운영기간.종료 || profile.운영기간.종료일)} (협약서 제14조②, 성과물 소유권 아산시 귀속 제5조①)` : '-'],
+    ] : []),
+    ['종결 순서', '준공(C1~C8) → 이관(H1~H7) → 정산(S1~S8)'],
+    ['원본 접수', `Slack #준공서류 채널 ${src.length}건 (단위공사·서류 자동 판별)`],
   ], 18));
 
   c.push(h2('2. 3축 종합'));
@@ -263,18 +272,31 @@ function 종합보고() {
   ], [12, 34, 34, 10, 10]));
   c.push(p(bmsExec ? `※ 사업비 집행은 BMS 정본(${bmsExec.BMS기준일시 || ''}) 기준. 증빙 원장 반영분 ${won(증빙집행)}원과의 차이는 증빙 미반영분(R-30).` : '※ BMS 연동 전 — 증빙 원장 기준 집행률.', { size: 16, color: '595959', before: 60 }));
 
-  c.push(h2('3. 단위공사별 종결 현황'));
+  c.push(h2('3. 단위사업별 추진 내용'));
+  const bmsFor = (names) => { if (!bmsExec || !names || !names.length) return null; const rows = names.map((n) => bmsExec.항목.find((i) => i.항목명 === n)).filter(Boolean); if (!rows.length) return null; const 예 = rows.reduce((a, i) => a + i.예산, 0); const 집 = rows.reduce((a, i) => a + i.집행, 0); return `BMS 예산 ${won(예)}원 · 집행 ${won(집)}원 (${예 ? ((집 / 예) * 100).toFixed(1) : '-'}%)`; };
+  comp.forEach((x, i) => {
+    const k = content.단위공사[x.준공ID] || {};
+    const 만료 = (k.계약기간 || {}).만료;
+    c.push(p(`${i + 1}) ${x.명칭}  —  ${k.계약상대자 || x.수행사 || ''}`, { bold: true, size: 20, before: 160 }));
+    if (k.개요) c.push(p(k.개요, { size: 18, left: 300 }));
+    c.push(p(`· 공정 ${x.물리적진도율 ?? 0}% · 계약만료 ${만료 ? kdate(만료) : '확인 필요'} · ${bmsFor(k.BMS항목) || 'BMS 대응 항목 없음'}`, { size: 18, left: 300, color: '1F3864' }));
+    (k.특기검사 || []).filter((t) => ['쟁점', '기술협상', '분쟁', '인증', '자산', '운영'].includes(t.구분)).forEach((t) => c.push(p(`· [${t.구분}] ${t.항목}: ${t.기준}`, { size: 18, left: 300 })));
+    if ((k.확인필요 || []).length) c.push(p(`· 확인 필요: ${k.확인필요.join('; ')}`, { size: 18, left: 300, color: '7F6000' }));
+  });
+
+  c.push(h2('4. 단위공사별 종결 현황'));
   const insBy = Object.fromEntries(ins.map((x) => [x.준공ID, x]));
   const hoBy = Object.fromEntries(ho.map((x) => [x.준공ID, x]));
   const 진행 = (rec) => { if (!rec) return '-'; const n = (rec.단계 || []).filter((d) => d.상태 === '완료').length; const m = (rec.단계 || []).length; const on = (rec.단계 || []).find((d) => d.상태 === '진행중'); return `${n}/${m}${on ? `\n(${on.코드} 진행)` : ''}`; };
-  c.push(table(['준공ID', '단위공사', '수행사', '준공 상태', '필수문서', '준공검사', '이관', '준공예정'],
+  c.push(table(['준공ID', '단위공사', '계약상대자', '준공 상태', '필수문서', '준공검사', '이관', '계약만료'],
     comp.map((x) => { const 필 = x.문서.filter((d) => d.필수여부 !== false); const 확 = 필.filter((d) => ['제출완료', '확정'].includes(d.상태)).length;
-      return [{ t: x.준공ID, align: 'c' }, x.명칭, x.수행사 || '', { t: x.상태, align: 'c' }, { t: `${확}/${필.length}`, align: 'c', ...(확 < 필.length ? { color: 'C00000' } : {}) },
-        { t: 진행(insBy[x.준공ID]), align: 'c' }, { t: 진행(hoBy[x.준공ID]), align: 'c' }, { t: (x.비고 || '').replace('준공예정 ', ''), align: 'c' }]; }),
+      const kk = content.단위공사[x.준공ID] || {}; const 만료 = (kk.계약기간 || {}).만료;
+      return [{ t: x.준공ID, align: 'c' }, x.명칭, kk.계약상대자 || x.수행사 || '', { t: x.상태, align: 'c' }, { t: `${확}/${필.length}`, align: 'c', ...(확 < 필.length ? { color: 'C00000' } : {}) },
+        { t: 진행(insBy[x.준공ID]), align: 'c' }, { t: 진행(hoBy[x.준공ID]), align: 'c' }, { t: 만료 ? kdate(만료) : (x.비고 || '').replace('준공예정 ', ''), align: 'c' }]; }),
     [12, 24, 16, 10, 9, 10, 9, 10]));
 
   if (ins.length) {
-    c.push(h2('4. 준공검사 진행'));
+    c.push(h2('5. 준공검사 진행'));
     for (const x of ins) {
       c.push(p(`■ ${x.대상명} (${x.검사ID})`, { bold: true, size: 20 }));
       c.push(p(`검사기간 ${kdate((x.검사기간 || {}).시작)} ~ ${kdate((x.검사기간 || {}).종료)} · 대상설비 ${(x.대상설비 || []).length}건 · 판정 ${(x.대상설비 || []).filter((e) => e.판정).length}건 · 지적 ${(x.지적사항 || []).length}건`, { size: 19, left: 200 }));
@@ -282,7 +304,7 @@ function 종합보고() {
     }
   }
 
-  c.push(h2(bmsExec ? '5. 정산 — 사업비 집행(BMS 정본)' : '5. 정산 — 보조비목별 집행(증빙 원장)'));
+  c.push(h2(bmsExec ? '6. 정산 — 사업비 집행(BMS 정본)' : '6. 정산 — 보조비목별 집행(증빙 원장)'));
   if (bmsExec) {
     c.push(table(['보조비목', '항목수', '예산', '집행', '잔액', '집행률'],
       bmsExec.비목별.map((b) => [`${b.비목}(${b.비목코드 || '-'})`, { t: b.항목수, align: 'c' }, { t: won(b.예산), align: 'r' }, { t: won(b.집행), align: 'r' }, { t: won(b.잔액), align: 'r', ...(b.잔액 < 0 ? { color: 'C00000' } : {}) }, { t: (b.집행률 * 100).toFixed(1) + '%', align: 'c' }])
@@ -300,24 +322,27 @@ function 종합보고() {
       [20, 22, 22, 22, 14]));
   }
 
-  c.push(h2('6. 검증 지적사항(축별)'));
+  c.push(h2('7. 검증 지적사항(축별)'));
   const 행 = Object.values(규칙집계).sort((a, b) => ['준공', '이관', '정산'].indexOf(a.축) - ['준공', '이관', '정산'].indexOf(b.축) || b.오류 - a.오류);
   c.push(table(['축', '규칙', '오류', '경고', '근거', '예시'],
     행.length ? 행.map((g) => [{ t: g.축, align: 'c' }, { t: g.규칙, align: 'c' }, { t: g.오류, align: 'c', ...(g.오류 ? { color: 'C00000', bold: true } : {}) }, { t: g.경고, align: 'c' }, g.근거 || '', (g.예 || '').slice(0, 70)])
       : [[{ t: '지적사항 없음', align: 'c', span: 6 }]],
     [8, 9, 8, 8, 25, 42]));
 
-  c.push(h2('7. 회신 대기 확인사항'));
+  c.push(h2('8. 회신 대기 확인사항'));
   const 질의 = (base.미확정사항 || []).filter((x) => x.상태 !== '회신완료');
   c.push(table(['질의', '항목', '확인처', '중요도', '상태'],
     질의.map((x) => [{ t: x.질의번호 || '-', align: 'c' }, x.항목, { t: x.확인처, align: 'c' }, { t: x.중요도, align: 'c' }, { t: x.상태, align: 'c' }]), [8, 52, 18, 10, 12]));
 
-  c.push(h2('8. 다음 단계'));
+  c.push(h2('9. 다음 단계'));
   const 다음 = [];
   for (const x of ins) { const s = (x.단계 || []).find((d) => d.상태 !== '완료' && d.상태 !== '해당없음'); if (s) 다음.push(`${x.대상명}: ${s.코드} ${단계명(s.코드)}${s.일자 ? ` (${kdate(s.일자)})` : ''}`); }
   for (const h of ho.filter((y) => { const c0 = comp.find((cc) => cc.준공ID === y.준공ID); return c0 && c0.상태 === '준공완료' && y.상태 !== '인수완료'; })) {
     const s = (h.단계 || []).find((d) => d.상태 !== '완료' && d.상태 !== '해당없음'); if (s) 다음.push(`${h.명칭}: 이관 ${s.코드} ${단계명(s.코드)}`);
   }
+  const 임박 = comp.map((x) => ({ x, d: ((content.단위공사[x.준공ID] || {}).계약기간 || {}).만료 })).filter((o) => o.d && o.d >= 오늘 && !['준공완료', '인계완료'].includes(o.x.상태));
+  if (임박.length) 다음.push(`계약 만료 대응: ${임박.map((o) => `${o.x.명칭}(${kdate(o.d)})`).join(', ')} — 준공계 접수 또는 일시정지·변경계약`);
+  if (profile && profile.사업기간 && profile.사업기간.연장 && /대기/.test(profile.사업기간.연장.상태 || '')) 다음.push(`사업기간 연장(${kdate(profile.사업기간.연장.신청종료일)}) 승인 통보 시 단위 계약 변경계약 및 원장 기준일 갱신`);
   if (assets.length > 보고) 다음.push(`중요재산 취득보고 ${assets.length - 보고}건 (통합관리지침 §46①)`);
   if (질의.length) 다음.push(`기준정보 확정 질의 ${질의.length}건 회신 (R-01 해소)`);
   (다음.length ? 다음 : ['없음']).forEach((t, i) => c.push(p(`${i + 1}) ${t}`, { size: 19, left: 200 })));

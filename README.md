@@ -47,6 +47,13 @@ npm run closeout          # 준공검사·이관 패키지·종결 추진현황 
 
 ---
 
+### 원본 서류 → 산출물 (Slack #준공서류 채널)
+
+- 준공·이관 원본(준공계, 검사 계획서, 감리보고서, 시험성적서 등)은 Slack **#준공서류** 채널(C0BTNAHKDK7)에 올린다.
+- `npm run sources` 가 채널 파일 목록을 읽어 단위공사·서류를 판별하고 `data/source-register.json` 에 기록한다(원본 파일은 저장소에 올리지 않음). 판별 규칙: `codes/source-rules.json`.
+- 원본의 내용(계약금액·기간·검사 결과 등)은 `codes/project-content.json`, `data/inspection.json`, `data/handover.json` 에 PR로 반영하며, 산출물은 이 값으로 다시 생성된다.
+- 자동 갱신에는 저장소 시크릿 `SLACK_BOT_TOKEN`(Slack 앱 Bot 토큰, 권한 `channels:history`·`files:read`, 채널에 앱 초대)이 필요하다. 없으면 이 단계는 건너뛴다.
+
 ## 왜 GitHub이 정본인가
 
 정산은 2031년까지 감사 대응이 필요하다. 감사에서 문제가 되는 것은 "지금 값이 얼마인가"가 아니라

@@ -14,6 +14,10 @@ on:
       - 'data/handover.json'
       - 'data/completion.json'
       - 'data/assets.json'
+      - 'data/source-register.json'
+      - 'codes/project-content.json'
+      - 'codes/source-rules.json'
+      - 'scripts/generate-completion.js'
       - 'data/baseline.json'
       - 'codes/lifecycle.json'
       - 'codes/inspection-checklists.json'
@@ -56,6 +60,11 @@ jobs:
             echo "is_public=true" >> $GITHUB_OUTPUT
           fi
 
+      - name: Slack #준공서류 채널 원본 접수대장
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: node scripts/import-slack-sources.js || echo "::warning::Slack 원본 목록 읽기 실패 — 기존 접수대장 사용"
+
       - name: 사업비 연동 (BMS 정본) · 단위시스템 연동
         run: |
           node scripts/import-bms.js || echo "::warning::BMS 연동 실패 — 기존 스냅숏 사용"
@@ -94,7 +103,7 @@ jobs:
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/bms-execution.json data/wbs-progress.json dashboard/ output/
+          git add data/bms-execution.json data/wbs-progress.json data/source-register.json dashboard/ output/
           git commit -m "chore: 최종산출물 갱신 — 준공·이관·정산 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST)"
           git pull --rebase origin main
           git push
