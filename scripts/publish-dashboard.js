@@ -189,6 +189,54 @@ const 사업비 = bmsExec ? {
   품질경고: bmsExec.항목.filter((i) => i.품질경고).length,
   증빙반영: { 집행: 증빙집행, 비율: bmsExec.합계.집행 ? 증빙집행 / bmsExec.합계.집행 : 0 },
 } : null;
+// ── 사업 프로필 · 공정 · 단위사업 종합 (디지털 OASIS) ─────────
+const profile = fs.existsSync(path.join(ROOT, 'codes/project-profile.json')) ? read('codes/project-profile.json') : null;
+const wbsP = fs.existsSync(path.join(ROOT, 'data/wbs-progress.json')) ? read('data/wbs-progress.json') : null;
+const unitMap = fs.existsSync(path.join(ROOT, 'codes/bms-unit-map.json')) ? read('codes/bms-unit-map.json') : { 매핑: {}, 기본값: 'SP-PMO' };
+const subprojects = read('codes/subprojects.json').코드;
+const 단위비 = {};
+for (const i of (bmsExec ? bmsExec.항목 : [])) {
+  const k = unitMap.매핑[i.항목명] || unitMap.기본값;
+  const u = (단위비[k] = 단위비[k] || { 예산: 0, 집행: 0 });
+  u.예산 += i.예산; u.집행 += i.집행;
+}
+const 기관명 = Object.fromEntries(orgs.map((o) => [o.코드, o.명칭]));
+const 단위사업 = subprojects.map((sp) => {
+  const cps = completion.filter((c) => c.단위사업 === sp.코드);
+  const hos = handover.filter((h) => h.단위사업 === sp.코드);
+  const 검사 = inspection.filter((x) => x.단위사업 === sp.코드);
+  const 비 = 단위비[sp.코드] || { 예산: 0, 집행: 0 };
+  const 진행중검사 = 검사.map((x) => { const on = (x.단계 || []).find((d) => d.상태 !== '완료' && d.상태 !== '해당없음'); return on ? on.코드 : '완료'; });
+  return {
+    코드: sp.코드, 명칭: sp.명칭, 주관: 기관명[sp.주관] || sp.주관, 비고: sp.비고 || '',
+    예산: 비.예산, 집행: 비.집행, 집행률: 비.예산 ? 비.집행 / 비.예산 : 0,
+    공사: cps.length, 준공완료: cps.filter((c) => ['준공완료', '인계완료'].includes(c.상태)).length,
+    진도: cps.length ? Math.round(cps.reduce((s, c) => s + (c.물리적진도율 || 0), 0) / cps.length) : null,
+    // 준공검사 일정이 잡힌 건은 검사 종료일을, 아니면 준공대장(Notion)의 준공예정을 쓴다
+    준공예정: (검사.map((x) => (x.검사기간 || {}).종료).filter(Boolean).sort().pop())
+      || cps.map((c) => (c.비고 || '').replace('준공예정 ', '')).filter(Boolean).sort().pop() || null,
+    검사단계: 진행중검사,
+    인수완료: hos.filter((h) => h.상태 === '인수완료').length, 이관대상: hos.length,
+    자산: 자산수by단위[sp.코드] || 0,
+  };
+});
+const 배분 = profile && bmsExec ? profile.수행체계.map((o) => {
+  const it = o.BMS항목 ? bmsExec.항목.find((i) => i.항목명 === o.BMS항목) : null;
+  return { 코드: o.코드, 기관: o.기관, 역할: o.역할, 배분: it ? it.예산 : null, 집행: it ? it.집행 : null };
+}) : null;
+// 직접보조사업자(JEIL) 몫 = 총액 − 간접보조 배분 합계. 아산시는 배분 없음(보조사업자)
+if (배분) {
+  const 간접 = 배분.filter((o) => o.배분 != null);
+  const j = 배분.find((o) => o.코드 === 'JEIL');
+  if (j) { j.배분 = bmsExec.합계.예산 - 간접.reduce((s2, o) => s2 + o.배분, 0); j.집행 = bmsExec.합계.집행 - 간접.reduce((s2, o) => s2 + o.집행, 0); }
+}
+const 개요 = profile ? {
+  사업명: profile.사업명, 브랜드: profile.브랜드, 부제: profile.부제, 비전: profile.비전,
+  사업기간: profile.사업기간, 운영기간: profile.운영기간, 재원: profile.재원,
+  수행체계: 배분 || profile.수행체계, 핵심시설: profile.핵심시설,
+  공정: wbsP ? { 기준일시: wbsP.WBS기준일시, 전체: wbsP.전체, 대분류: wbsP.대분류 } : null,
+} : null;
+
 const 생애주기 = {
   축: lifecycle.map((x) => ({ 코드: x.코드, 명칭: x.명칭, 목적: x.목적 })),
   준공: {
@@ -297,6 +345,8 @@ const out = {
         취득가액: a.취득가액, 취득일: a.취득일, 처분제한: (a.처분제한 || {}).기간_년, 보고: !!(a.보고 && a.보고.취득보고일) })),
   },
   준공,
+  개요,
+  단위사업,
   사업비,
   생애주기,
   준공검사,

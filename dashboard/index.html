@@ -80,6 +80,22 @@ td.bar.over>i{background:#f6dcd9}
 td.bar.over>span{color:var(--seal)}
 
 /* ── 지적사항 ── */
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule);margin-top:22px}
+.kpi>div{padding:12px 14px;border-right:1px solid var(--rule)}
+.kpi>div:last-child{border-right:0}
+.kpi span{display:block;font-size:12px;color:var(--ink-3)}
+.kpi b{display:block;font-family:"Nanum Myeongjo",serif;font-size:26px;font-weight:800;margin:2px 0}
+.kpi b small{font-size:15px;color:var(--ink-3)}
+.kpi em{font-style:normal;font-size:12px;color:var(--ink-2)}
+.two{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;margin-top:12px}
+.two table{margin-top:0}
+.two th{white-space:nowrap}
+.facil{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}
+.facil>div{border-left:3px solid var(--rule-strong);padding:6px 10px;background:var(--field)}
+.facil b{display:block;font-size:14px}
+.facil span{display:block;font-size:12px;color:var(--ink-3)}
+.facil em{font-style:normal;font-size:12.5px;color:var(--ink-2)}
+@media (max-width:640px){.kpi{grid-template-columns:repeat(2,1fr)}.two,.facil{grid-template-columns:1fr}}
 .axis{display:flex;align-items:baseline;gap:12px;margin:56px 0 -14px;padding:10px 14px;background:var(--band);border-left:4px solid var(--rule-strong)}
 .axis span{font-family:"Nanum Myeongjo",serif;font-weight:800;font-size:22px;color:var(--rule-strong)}
 .axis b{font-family:"Nanum Myeongjo",serif;font-size:21px}
@@ -161,12 +177,16 @@ summary{cursor:pointer;color:var(--ink-2)}
 </head>
 <body>
 <div class="sheet">
-  <div class="dochead">
-    <div class="docmark">아산시 강소형 스마트시티 조성사업</div>
-    <h1 style="font-size:25px">사업비 엑셀 올리기</h1>
-    <div class="subject">올리시면 화면에서 바로 확인하고, 그대로 GitHub에 반영합니다</div>
+
+
+
+  <div id="sheet" style="margin-top:34px">
+    <p style="color:var(--ink-3)">집행 현황을 불러오는 중입니다.</p>
   </div>
-  <section id="upload" style="margin-top:20px">
+
+  <details id="upwrap" style="margin-top:46px;border-top:1px solid var(--rule);padding-top:14px">
+    <summary><b>증빙 엑셀 올리기</b> — 별지 제4호 일자별 집행명세 등 증빙 단위 명세가 필요할 때만 (사업비 집계는 BMS 자동 연동)</summary>
+  <section id="upload" style="margin-top:14px">
     <div class="orgpick">
       <label>기관</label>
       <button data-org="JEIL" aria-pressed="true">제일엔지니어링</button>
@@ -196,11 +216,8 @@ summary{cursor:pointer;color:var(--ink-2)}
       </div>
     </details>
   </section>
+  </details>
 
-
-  <div id="sheet" style="margin-top:34px">
-    <p style="color:var(--ink-3)">집행 현황을 불러오는 중입니다.</p>
-  </div>
 </div>
 
 <script>
@@ -336,6 +353,46 @@ function render(d){
 
   const 단계표시 = (arr) => `<div class="steps">${(arr||[]).map(s =>
     `<i class="${s.상태==='완료'?'ok':s.상태==='진행중'?'on':''}" title="${esc(s.일자||'')}">${esc(s.코드)}</i>`).join('')}</div>`;
+  const O = d.개요;
+  const P = O && O.공정 && O.공정.전체;
+  const 지표 = `<div class="kpi">
+      <div><span>증빙 반영 (정산 원장)</span><b>${B ? pct(B.증빙반영.비율) : '-'}%</b><em>${B ? `${억(B.증빙반영.집행)}억 / BMS ${억(H.집행)}억` : '연동 전'}</em></div>
+      <div><span>공정 실적 (WBS)</span><b>${P ? P.실적공정률.toFixed(1) : '-'}%</b><em>${P ? `계획 ${P.계획공정률.toFixed(1)}% · 편차 ${P.편차>0?'+':''}${P.편차.toFixed(1)}%p` : '연동 전'}</em></div>
+      <div><span>준공 완료</span><b>${L ? L.준공.완료 : '-'}<small>/${L ? L.준공.대상 : '-'}</small></b><em>단위공사</em></div>
+      <div><span>아산시 이관</span><b>${L ? L.이관.인수완료 : '-'}<small>/${L ? L.이관.대상 : '-'}</small></b><em>인수 완료</em></div>
+    </div>`;
+  const 개요표 = O ? `<section>
+    <h2>사업 개요<em>${esc(O.비전||'')}</em></h2>
+    <div class="two">
+      <table><tbody>
+        <tr><th>사업기간</th><td>${esc(O.사업기간.개시)} ~ ${esc(O.사업기간.종료)}${O.사업기간.연장 ? `<br><span style="color:var(--hold)">연장 신청 ~ ${esc(O.사업기간.연장.신청종료일)} (${esc(O.사업기간.연장.상태)})</span>` : ''}</td></tr>
+        <tr><th>운영기간</th><td>${esc(O.운영기간.개시)} ~ ${esc(O.운영기간.종료)}<br><span style="color:var(--ink-3)">${esc(O.운영기간.근거)}</span></td></tr>
+        <tr><th>총사업비</th><td>${won(d.사업.총사업비)}원<br><span style="color:var(--ink-3)">${O.재원.map(x => `${esc(x.재원)} ${x.비율}%`).join(' · ')}</span></td></tr>
+      </tbody></table>
+      <table><thead><tr><th>수행기관</th><th>배분</th><th>집행</th></tr></thead><tbody>
+        ${O.수행체계.map(o => `<tr><td>${esc(o.기관)}<br><span style="font-size:12px;color:var(--ink-3)">${esc(o.역할)}</span></td>
+          <td class="n">${o.배분!=null ? 억(o.배분)+'억' : '—'}</td><td class="n">${o.집행!=null ? 억(o.집행)+'억' : '—'}</td></tr>`).join('')}
+      </tbody></table>
+    </div>
+    <div class="facil">${(O.핵심시설||[]).map(f => `<div><b>${esc(f.명칭)}</b><span>${esc(f.위치)}</span><em>${esc(f.내용)}</em></div>`).join('')}</div>
+  </section>` : '';
+  const 단위표 = (d.단위사업||[]).length ? `<section>
+    <h2>단위사업별 종합<em>사업비 BMS · 진도 WBS · 준공·이관 정산시스템 원장</em></h2>
+    <table>
+      <thead><tr><th style="width:24%">단위사업</th><th class="hide-sm" style="width:15%">주관</th><th>사업비</th><th style="width:13%">집행률</th><th style="width:8%">진도</th><th style="width:8%">준공</th><th style="width:8%">이관</th></tr></thead>
+      <tbody>${d.단위사업.map(u => `<tr>
+        <td>${esc(u.명칭)}<br><span style="font-size:12px;color:var(--ink-3)">${esc(u.코드)}${u.준공예정?` · 준공예정 ${esc(u.준공예정)}`:''}${u.검사단계.length?` · 검사 ${esc(u.검사단계.join(','))}`:''}</span></td>
+        <td class="c hide-sm" style="font-size:12.5px">${esc(String(u.주관).replace('㈜제일엔지니어링종합건축사사무소','제일엔지니어링').replace(' 산학협력단',''))}</td>
+        <td class="n">${억(u.예산)}억</td>
+        <td class="bar"><i style="width:${Math.min(u.집행률,1)*100}%"></i><span>${pct(u.집행률)}%</span></td>
+        <td class="c">${u.진도!=null ? u.진도+'%' : '—'}</td>
+        <td class="c">${u.준공완료}/${u.공사}</td>
+        <td class="c">${u.인수완료}/${u.이관대상}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <p class="lead">단위사업 ↔ BMS 항목 대응은 codes/bms-unit-map.json, 사업 정보는 codes/project-profile.json 에서 고칩니다.</p>
+  </section>` : '';
+
   const 검사표 = (d.준공검사||[]).length ? `<section>
     <h2>준공검사 진행<em>${d.준공검사.length}건 · data/inspection.json</em></h2>
     <p class="lead">C1 준공계 → C2 검사계획·검사자 임명 → C3 착수·서류 → C4 수량·현장 → C5 기능·연동 → C6 지적·재검사 → C7 조서·결과보고 → C8 준공 확인</p>
@@ -372,10 +429,10 @@ function render(d){
 
   document.getElementById('sheet').innerHTML = `
   <div class="dochead">
-    <div class="asof"><b>${d.미리보기 ? '방금 올린 파일 기준' : 기준 + ' 기준'}</b>준공까지 ${d.사업.dday.toLocaleString('ko-KR')}일<br>증빙 ${d.증빙.총건수.toLocaleString('ko-KR')}건</div>
-    <div class="docmark">보조사업 집행결과</div>
-    <h1>${esc(d.사업.사업명)}</h1>
-    <div class="subject">${esc(d.사업.세부사업명||'')}</div>
+    <div class="asof"><b>${d.미리보기 ? '방금 올린 파일 기준' : 기준 + ' 기준'}</b>사업 종료 D-${d.사업.dday.toLocaleString('ko-KR')} (${esc(d.사업.기간.종료)})${O && O.사업기간.연장 ? `<br>연장 신청 ${esc(O.사업기간.연장.신청종료일)} · ${esc(O.사업기간.연장.상태)}` : ''}</div>
+    <div class="docmark">${O ? esc(O.사업명) + ' · 사업 종결 관리(준공 · 이관 · 정산)' : '보조사업 집행결과'}</div>
+    <h1>${O ? esc(O.브랜드) : esc(d.사업.사업명)}</h1>
+    <div class="subject">${esc((O && O.부제) || d.사업.세부사업명 || '')}</div>
   </div>
 
   <div class="hero">
@@ -393,7 +450,13 @@ function render(d){
     <div class="gauge-note"><span>0</span><span>미집행 ${억(H.잔액)}억원</span><span>${억(H.예산)}억원</span></div>
   </div>
 
+${지표}
+
+${개요표}
+
 ${삼축}
+
+${단위표}
 
   <div class="axis"><span>Ⅰ</span><b>준공</b><em>계약 목적물 완성 확인 — 준공계 · 검사 · 조서</em></div>
 
