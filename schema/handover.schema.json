@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leesungho-ai.github.io/asan-sms/schema/handover.schema.json",
+  "title": "이관(인수인계) 대장",
+  "description": "준공된 목적물을 재산 귀속주체(아산시, 협약 §5①)로 넘기는 과정을 단위공사별로 기록한다. 단계는 codes/lifecycle.json 의 H1~H7.",
+  "type": "object",
+  "required": [
+    "레코드"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "갱신일시": {
+      "$ref": "common.schema.json#/$defs/일시"
+    },
+    "레코드": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "이관ID",
+          "준공ID",
+          "단위사업",
+          "명칭",
+          "인수기관",
+          "단계",
+          "감사추적"
+        ],
+        "properties": {
+          "이관ID": {
+            "type": "string",
+            "pattern": "^HO-[0-9]{4}-[0-9]{4}$"
+          },
+          "준공ID": {
+            "type": "string",
+            "pattern": "^CP-[0-9]{4}-[0-9]{4}$"
+          },
+          "단위사업": {
+            "$ref": "common.schema.json#/$defs/단위사업코드"
+          },
+          "명칭": {
+            "type": "string",
+            "minLength": 1
+          },
+          "인계기관": {
+            "type": "string",
+            "description": "인계하는 쪽(수급인·보조사업자)"
+          },
+          "인수기관": {
+            "type": "string"
+          },
+          "운영주체": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "운영 개시 후 실제 운영 기관. 미정이면 null"
+          },
+          "이관예정일": {
+            "$ref": "common.schema.json#/$defs/날짜"
+          },
+          "이관일": {
+            "$ref": "common.schema.json#/$defs/날짜"
+          },
+          "단계": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "코드",
+                "상태"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "코드": {
+                  "type": "string",
+                  "pattern": "^[CHS][0-9]$"
+                },
+                "상태": {
+                  "type": "string",
+                  "enum": [
+                    "미착수",
+                    "진행중",
+                    "완료",
+                    "해당없음"
+                  ]
+                },
+                "일자": {
+                  "$ref": "common.schema.json#/$defs/날짜"
+                },
+                "문서번호": {
+                  "type": "string"
+                },
+                "비고": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "패키지": {
+            "type": "array",
+            "description": "이관 대상 묶음",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "구분",
+                "상태"
+              ],
+              "properties": {
+                "구분": {
+                  "type": "string",
+                  "enum": [
+                    "시설물",
+                    "장비(자산)",
+                    "SW·라이선스",
+                    "데이터",
+                    "계정·접근권한",
+                    "문서",
+                    "유지보수"
+                  ]
+                },
+                "내용": {
+                  "type": "string"
+                },
+                "수량": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "상태": {
+                  "type": "string",
+                  "enum": [
+                    "미착수",
+                    "진행중",
+                    "완료",
+                    "해당없음"
+                  ]
+                },
+                "비고": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "하자담보": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "기간_년": {
+                "type": "number",
+                "minimum": 0
+              },
+              "시작일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              },
+              "종료일": {
+                "$ref": "common.schema.json#/$defs/날짜"
+              },
+              "보증증권": {
+                "type": "boolean"
+              },
+              "무상유지보수_년": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          },
+          "연계자산수": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "assets.json 에서 같은 단위사업 자산 건수(자동 대조용, 수기 입력 시 참고값)"
+          },
+          "상태": {
+            "type": "string",
+            "enum": [
+              "준비",
+              "진행중",
+              "인수완료",
+              "보류"
+            ]
+          },
+          "비고": {
+            "type": "string"
+          },
+          "감사추적": {
+            "$ref": "common.schema.json#/$defs/감사추적"
+          }
+        }
+      }
+    }
+  }
+}

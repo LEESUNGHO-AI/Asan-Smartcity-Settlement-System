@@ -8,6 +8,9 @@
 > **원칙적으로는 private 운영을 권한다.** 참여인력·평가위원의 성명과 생년월일,
 > 거래처 사업자등록번호가 포함된다. 공개 전환·Fork·Transfer 금지. → [SECURITY.md](SECURITY.md)
 
+> **운영 결정(2026. 12. 17.)** — 저장소는 Public 으로 운영한다. 사업비 예산·집행은 **BMS 저장소에서 매일 자동으로 가져온다**
+> (`scripts/import-bms.js` → `data/bms-execution.json`). 엑셀 업로드는 증빙 단위 명세(별지 4호 등)가 필요할 때만 쓴다.
+
 ### 👉 처음 구축하신다면 **[START-HERE.md](START-HERE.md)** 부터 보십시오. 터미널 없이 화면만으로 끝납니다.
 
 **`data/*.json`이 정산 데이터의 정본(Single Source of Truth)이다.**
@@ -21,6 +24,26 @@ Notion·Slack·Excel은 입력 채널이자 조회 화면이며, 값이 충돌�
 | 수행체계 | 아산시(보조사업자) — 제일엔지니어링(직접보조·PMO) — 호서대·충남연구원·KAIST(간접보조) |
 | 소관부처 | 국토교통부 / 한국스마트도시협회 |
 | 관리 | ㈜제일엔지니어링종합건축사사무소 PMO · 상무 이성호 |
+
+---
+
+## 사업 종결 3축 — 준공 → 이관 → 정산
+
+이 시스템은 사업을 닫는 순서대로 구성된다. 자세한 단계·근거는 [docs/LIFECYCLE.md](docs/LIFECYCLE.md).
+
+| 축 | 원장 | 자동 산출물 (`closeout.yml`) | 검증 |
+|---|---|---|---|
+| Ⅰ 준공 | `completion.json` · `inspection.json` | 준공검사조서·검수조서·인계인수서, 준공검사 개별검사표, 실시현황/결과보고 | R-09 · R-12 · R-26 |
+| Ⅱ 이관 | `handover.json` | 인계·인수 패키지(단위공사별), 이관 총괄표 | R-27 · R-28 |
+| Ⅲ 정산 | `bms-execution`(사업비 정본, BMS 자동) · `evidence` · `budget` · `contracts` · `assets` | 별지 1~4호, 집행결과 양식, 종합 엑셀, **사업 종결 추진현황(3축 종합)** | R-01~R-25 · R-29 · R-30(BMS↔증빙 대사) |
+
+```bash
+npm run bms               # BMS 사업비 → data/bms-execution.json
+npm run closeout          # 준공검사·이관 패키지·종결 추진현황 DOCX → output/
+```
+
+원장을 PR 로 고치면 `최종산출물 생성 (준공·이관·정산)` 워크플로가 위 문서를 모두 다시 만들어 `output/` 에 커밋하고
+대시보드를 갱신한다(매일 07:40 KST 정기 실행 포함).
 
 ---
 
@@ -46,7 +69,7 @@ Notion·Slack·Excel은 입력 채널이자 조회 화면이며, 값이 충돌�
 ```
 source/     ★사업비 엑셀을 여기에 올리면 나머지는 자동★
 dashboard/  공개 대시보드 (집계값만)
-schema/     JSON Schema 7종 — 데이터 구조의 법률적 정의
+schema/     JSON Schema 9종 — 데이터 구조의 법률적 정의
   common          공통 타입·열거값 (기관·비목·재원·지급처·증빙유형)
   baseline        협약·교부결정·법정 임계값·미확정사항
   budget          비목·세목별 예산집행계획(A)
@@ -54,6 +77,8 @@ schema/     JSON Schema 7종 — 데이터 구조의 법률적 정의
   contracts       계약대장
   assets          중요재산대장
   completion      준공산출물 대장
+  inspection      준공검사 실시대장 (검사계획·설비별 판정·지적사항)
+  handover        이관(인수인계) 대장 (패키지·H1~H7 단계)
 
 codes/      코드 마스터 — 기관, 단위사업, 보조비목·세목, 준공문서, 재원
 data/       ★정본★ 원장 데이터

@@ -28,15 +28,18 @@ jobs:
         with: { node-version: '20', cache: 'npm' }
       - run: npm ci
 
+      - name: 사업비 연동 (BMS 정본)
+        run: node scripts/import-bms.js || echo "::warning::BMS 연동 실패 — 기존 스냅숏 사용"
+
       - name: 집계 생성 (개인정보 미포함 검사 포함)
         run: node scripts/publish-dashboard.js
 
       - name: 같은 저장소에 반영
         run: |
-          if git diff --quiet dashboard/; then echo "변경 없음"; exit 0; fi
+          if git diff --quiet dashboard/ data/bms-execution.json; then echo "변경 없음"; exit 0; fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dashboard/
+          git add dashboard/ data/bms-execution.json
           git commit -m "chore: 대시보드 집계 갱신 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST)"
           git pull --rebase origin main
           git push

@@ -80,6 +80,22 @@ td.bar.over>i{background:#f6dcd9}
 td.bar.over>span{color:var(--seal)}
 
 /* ── 지적사항 ── */
+.axis{display:flex;align-items:baseline;gap:12px;margin:56px 0 -14px;padding:10px 14px;background:var(--band);border-left:4px solid var(--rule-strong)}
+.axis span{font-family:"Nanum Myeongjo",serif;font-weight:800;font-size:22px;color:var(--rule-strong)}
+.axis b{font-family:"Nanum Myeongjo",serif;font-size:21px}
+.axis em{font-style:normal;font-size:12.5px;color:var(--ink-2)}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--rule);margin-top:14px}
+.tri>div{padding:14px 16px;border-right:1px solid var(--rule)}
+.tri>div:last-child{border-right:0}
+.tri .k{font-size:12.5px;color:var(--ink-3)}
+.tri .t{font-family:"Nanum Myeongjo",serif;font-weight:800;font-size:18px;margin:2px 0 8px}
+.tri .v{font-size:13px;line-height:1.85;color:var(--ink-2)}
+.tri .v b{color:var(--ink);font-weight:600}
+.steps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.steps i{font-style:normal;font-size:11.5px;padding:2px 6px;border:1px solid var(--rule);color:var(--ink-3)}
+.steps i.on{border-color:var(--hold);color:var(--hold)}
+.steps i.ok{border-color:var(--ok);color:#fff;background:var(--ok)}
+@media (max-width:640px){.tri{grid-template-columns:1fr}.tri>div{border-right:0;border-bottom:1px solid var(--rule)}}
 .finding{border-left:3px solid var(--rule);padding:9px 0 9px 13px;margin-top:9px;display:flex;gap:13px;align-items:baseline;flex-wrap:wrap}
 .finding.err{border-left-color:var(--seal)}
 .finding.warn{border-left-color:var(--hold)}
@@ -251,7 +267,7 @@ function render(d){
   }).join('');
 
   const RAW = 'https://github.com/LEESUNGHO-AI/Asan-Smartcity-Settlement-System/raw/main/output/';
-  const 종류순 = ['종합 내역 (엑셀)','법정서식 · 실적보고서','법정서식 · 정산보고서','법정서식 · 총괄명세서','법정서식 · 일자별 집행명세서','집행결과 제출 양식(사업 자체 양식)','준공서류 확보 현황','준공검사조서','검수조서','시설물 인계·인수서','기타'];
+  const 종류순 = ['사업 종결 추진현황(3축 종합)','Ⅰ 준공 · 검사 실시현황/결과보고','Ⅰ 준공 · 개별 검사표','Ⅱ 이관 · 총괄표','Ⅱ 이관 · 인계·인수 패키지','종합 내역 (엑셀)','법정서식 · 실적보고서','법정서식 · 정산보고서','법정서식 · 총괄명세서','법정서식 · 일자별 집행명세서','집행결과 제출 양식(사업 자체 양식)','준공서류 확보 현황','준공검사조서','검수조서','시설물 인계·인수서','기타'];
   const 묶음 = {};
   (d.산출물||[]).forEach(f => { (묶음[f.종류] = 묶음[f.종류] || []).push(f); });
   const 산출물 = 종류순.filter(k => 묶음[k]).map(k => `
@@ -274,6 +290,86 @@ function render(d){
   const 질의 = d.미확정사항.filter(x => x.상태 !== '회신완료').map(x =>
     `<tr><td class="c">${esc(x.질의번호||'—')}</td><td>${esc(x.항목)}</td><td class="c hide-sm">${esc(x.확인처)}</td><td class="c">${esc(x.중요도)}</td></tr>`).join('');
 
+  const H = (d.사업비 && d.사업비.합계) || d.집행;
+  const B = d.사업비;
+  const 사업비표 = B ? `<section>
+    <h2>사업비 집행 현황<em>정본 BMS · ${esc(B.기준일시||'')} 기준 · 매일 자동 연동</em></h2>
+    <p class="lead">사업비 예산·집행은 BMS 예산관리 시스템에서 매일 가져옵니다(예산 = 집행 + 잔액). 증빙 원장 반영분은 ${억(B.증빙반영.집행)}억원(${pct(B.증빙반영.비율)}%)으로, 차이는 증빙 미반영분입니다(R-30).</p>
+    <table>
+      <thead><tr><th style="width:30%">보조비목</th><th>예산</th><th>집행</th><th class="hide-sm">잔액</th><th style="width:13%">집행률</th></tr></thead>
+      <tbody>${B.비목별.map(b => `<tr><td>${esc(b.비목)}(${esc(b.비목코드||'-')})</td>
+        <td class="n">${won(b.예산)}</td><td class="n">${won(b.집행)}</td><td class="n hide-sm">${won(b.잔액)}</td>
+        <td class="bar${b.집행>b.예산?' over':''}"><i style="width:${Math.min(b.집행률,1)*100}%"></i><span>${pct(b.집행률)}%</span></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td class="c">합계</td><td class="n">${won(B.합계.예산)}</td><td class="n">${won(B.합계.집행)}</td><td class="n hide-sm">${won(B.합계.잔액)}</td><td class="c">${pct(B.합계.집행률)}%</td></tr></tfoot>
+    </table>
+    <p class="lead" style="margin-top:16px">예산 상위 항목</p>
+    <table>
+      <thead><tr><th style="width:40%">항목</th><th style="width:16%" class="hide-sm">비목</th><th>예산</th><th style="width:13%">집행률</th><th style="width:10%">상태</th></tr></thead>
+      <tbody>${B.주요항목.map(i => `<tr><td>${esc(i.항목명)}</td><td class="c hide-sm">${esc(i.비목)}</td><td class="n">${won(i.예산)}</td>
+        <td class="bar"><i style="width:${Math.min(i.집행률,1)*100}%"></i><span>${pct(i.집행률)}%</span></td><td class="c">${esc(i.상태)}</td></tr>`).join('')}</tbody>
+    </table>
+    ${B.품질경고 ? `<p class="lead" style="color:var(--hold)">BMS 데이터 확인 필요 ${B.품질경고}건(잔액 음수·집행률 불일치) — BMS 에서 수정하면 다음 날 반영됩니다.</p>` : ''}
+  </section>` : '';
+
+  // ── 준공 → 이관 → 정산 3축 ─────────────────────────
+  const L = d.생애주기;
+  const 칩 = (arr) => `<div class="steps">${(arr||[]).map(s => {
+      const cls = s.완료 && s.완료 === s.대상 ? 'ok' : (s.완료 || s.진행중) ? 'on' : '';
+      return `<i class="${cls}" title="${esc(s.명칭)} — 완료 ${s.완료}/${s.대상}">${esc(s.코드)} ${esc(s.명칭)}</i>`;
+    }).join('')}</div>`;
+  const 축오류 = (축) => (d.검증.항목||[]).filter(f => f.축 === 축).reduce((n,f)=>n+f.건수,0);
+  const 삼축 = L ? `<section>
+    <h2>사업 종결 3축 현황<em>준공 → 이관 → 정산 · codes/lifecycle.json</em></h2>
+    <p class="lead">공공 보조사업은 <b>준공</b>(목적물 완성 확인) → <b>이관</b>(재산 귀속주체 아산시로 인수인계, 협약 §5①) → <b>정산</b>(보조금 집행 확정·반납·증빙 보존) 순으로 닫힙니다. 앞 단계가 끝나야 뒤 단계 증빙이 성립합니다.</p>
+    <div class="tri">
+      <div><div class="k">Ⅰ</div><div class="t">준공</div><div class="v">
+        준공완료 <b>${L.준공.완료}/${L.준공.대상}</b>건 · 검사기록 <b>${L.준공.검사기록}</b>건<br>
+        필수문서 <b>${L.준공.문서확보}/${L.준공.문서필요}</b>종 · 지적 <b>${축오류('준공')}</b>건</div>${칩(L.준공.단계)}</div>
+      <div><div class="k">Ⅱ</div><div class="t">이관</div><div class="v">
+        아산시 인수완료 <b>${L.이관.인수완료}/${L.이관.대상}</b>건<br>
+        운영주체 지정 <b>${L.이관.운영주체지정}</b>건 · 지적 <b>${축오류('이관')}</b>건</div>${칩(L.이관.단계)}</div>
+      <div><div class="k">Ⅲ</div><div class="t">정산</div><div class="v">
+        집행률 <b>${pct(H.집행률)}%</b>${B?` (BMS)`:''} · 증빙 반영 <b>${B?pct(B.증빙반영.비율)+'%':'-'}</b><br>증빙 확정 <b>${L.정산.확정.toLocaleString('ko-KR')}/${L.정산.증빙.toLocaleString('ko-KR')}</b>건<br>
+        중요재산 취득보고 <b>${L.정산.취득보고}/${L.정산.중요재산}</b>건 · 미확정 기준정보 <b>${L.정산.기준정보미확정}</b>건</div></div>
+    </div>
+  </section>` : '';
+
+  const 단계표시 = (arr) => `<div class="steps">${(arr||[]).map(s =>
+    `<i class="${s.상태==='완료'?'ok':s.상태==='진행중'?'on':''}" title="${esc(s.일자||'')}">${esc(s.코드)}</i>`).join('')}</div>`;
+  const 검사표 = (d.준공검사||[]).length ? `<section>
+    <h2>준공검사 진행<em>${d.준공검사.length}건 · data/inspection.json</em></h2>
+    <p class="lead">C1 준공계 → C2 검사계획·검사자 임명 → C3 착수·서류 → C4 수량·현장 → C5 기능·연동 → C6 지적·재검사 → C7 조서·결과보고 → C8 준공 확인</p>
+    <table>
+      <thead><tr><th style="width:30%">대상</th><th style="width:17%">검사기간</th><th>단계</th><th style="width:11%">판정</th><th style="width:10%">지적</th></tr></thead>
+      <tbody>${d.준공검사.map(x => `<tr>
+        <td>${esc(x.대상명)}<br><span style="font-size:12px;color:var(--ink-3)">${esc(x.준공ID)} · ${esc(x.검사기관||'')}</span></td>
+        <td class="c">${esc((x.검사기간||{}).시작||'-')}<br>~ ${esc((x.검사기간||{}).종료||'')}</td>
+        <td>${단계표시(x.단계)}</td>
+        <td class="c">${x.판정완료}/${x.설비}${x.불합격?`<br><span style="color:var(--seal)">U/A ${x.불합격}</span>`:''}</td>
+        <td class="c" style="${x.지적미조치?'color:var(--seal);font-weight:600':''}">${x.지적미조치}/${x.지적}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    ${d.준공검사.filter(x => x.검토의견.length).map(x => `
+      <p class="lead" style="margin-top:14px"><b>${esc(x.검사ID)} 검사계획서 검토의견 ${x.검토의견.length}건</b></p>
+      <ol class="lead" style="margin:4px 0 0;padding-left:20px">${x.검토의견.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`).join('')}
+  </section>` : '';
+
+  const 이관표 = (d.이관||[]).length ? `<section>
+    <h2>이관(인수인계) 현황<em>${d.이관.length}건 · 인수기관 아산시 · data/handover.json</em></h2>
+    <p class="lead">H1 대상확정 → H2 인계서류 → H3 교육·매뉴얼 → H4 하자담보·유지보수 → H5 아산시 인수확인 → H6 재산등재 → H7 운영개시</p>
+    <table>
+      <thead><tr><th style="width:32%">단위공사</th><th style="width:11%">단계</th><th>패키지</th><th style="width:10%" class="hide-sm">단위자산</th><th style="width:10%">상태</th></tr></thead>
+      <tbody>${d.이관.map(h => `<tr>
+        <td>${esc(h.명칭)}<br><span style="font-size:12px;color:var(--ink-3)">${esc(h.이관ID)} · ${esc(h.준공ID)}${h.무상유지보수_년?` · 무상유지보수 ${h.무상유지보수_년}년`:''}</span></td>
+        <td class="c">${h.단계완료}/${h.단계전체}</td>
+        <td><div class="steps">${h.패키지.map(p => `<i class="${p.상태==='완료'?'ok':p.상태==='진행중'?'on':''}">${esc(p.구분)}</i>`).join('')}</div></td>
+        <td class="c hide-sm">${h.단위자산}건</td>
+        <td class="c">${esc(h.상태)}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <p class="lead">준공완료 후 아산시 인수가 끝나지 않으면 R-27, 자산이 이관 패키지에서 빠지면 R-28로 지적됩니다.</p>
+  </section>` : '';
+
   document.getElementById('sheet').innerHTML = `
   <div class="dochead">
     <div class="asof"><b>${d.미리보기 ? '방금 올린 파일 기준' : 기준 + ' 기준'}</b>준공까지 ${d.사업.dday.toLocaleString('ko-KR')}일<br>증빙 ${d.증빙.총건수.toLocaleString('ko-KR')}건</div>
@@ -285,17 +381,56 @@ function render(d){
   <div class="hero">
     <div class="hero-line">
       <div>
-        <div class="hero-rate">${pct(d.집행.집행률)}<small>%</small></div>
-        <div class="docmark" style="margin-top:6px">총사업비 대비 집행률</div>
+        <div class="hero-rate">${pct(H.집행률)}<small>%</small></div>
+        <div class="docmark" style="margin-top:6px">총사업비 대비 집행률 · ${d.사업비 ? "BMS 기준" : "증빙 원장 기준"}</div>
       </div>
       <div class="hero-nums">
-        집행 <b>${won(d.집행.집행)}원</b><br>
-        예산 ${won(d.집행.예산)}원 · 잔액 ${won(d.집행.잔액)}원
+        집행 <b>${won(H.집행)}원</b><br>
+        예산 ${won(H.예산)}원 · 잔액 ${won(H.잔액)}원
       </div>
     </div>
-    <div class="gauge"><i style="width:${pct(d.집행.집행률)}%"></i><span style="left:100%"></span></div>
-    <div class="gauge-note"><span>0</span><span>미집행 ${억(d.집행.잔액)}억원</span><span>${억(d.집행.예산)}억원</span></div>
+    <div class="gauge"><i style="width:${pct(H.집행률)}%"></i><span style="left:100%"></span></div>
+    <div class="gauge-note"><span>0</span><span>미집행 ${억(H.잔액)}억원</span><span>${억(H.예산)}억원</span></div>
   </div>
+
+${삼축}
+
+  <div class="axis"><span>Ⅰ</span><b>준공</b><em>계약 목적물 완성 확인 — 준공계 · 검사 · 조서</em></div>
+
+  ${준공 ? `<section>
+    <h2>준공 준비 현황<em>단위공사 ${d.준공.length}건 · Notion 준공산출물 DB 연동</em></h2>
+    <p class="lead">진도율·상태·수행사는 Notion 에서 관리되며 매일 07:00 자동 반영됩니다. 필수문서 ${문서확보}/${문서필요}종 확보.</p>
+    <table>
+      <thead><tr><th style="width:34%">단위공사</th><th style="width:14%">유형</th><th style="width:20%" class="hide-sm">수행사</th><th style="width:10%">진도</th><th style="width:12%">문서</th><th style="width:10%">상태</th></tr></thead>
+      <tbody>${준공}</tbody>
+    </table>
+    <p class="lead">준공검사가 끝나도 필수문서가 결손이면 정산 검증에서 지적됩니다(R-09).</p>
+  </section>` : ''}
+
+  ${검사표}
+
+  <div class="axis"><span>Ⅱ</span><b>이관</b><em>아산시 인수인계 — 시설 · 자산 · SW · 데이터 · 운영권한</em></div>
+
+  ${이관표}
+
+  ${d.자산 && d.자산.건수 ? `<section>
+    <h2>이관 대상 중요재산<em>${d.자산.건수}건 · 취득가액 ${억(d.자산.취득가액)}억원 · 자산관리 시스템 연동</em></h2>
+    <p class="lead">별도 <a href="https://leesungho-ai.github.io/Asan-asset-management/" target="_blank" rel="noopener">자산관리 시스템</a>에서 취득가액 50만원 초과분을 가져옵니다. 취득 후 15일 이내 보고 의무(지침 §46①).</p>
+    <table>
+      <thead><tr><th>재산구분</th><th class="hide-sm">건수</th><th>취득가액</th></tr></thead>
+      <tbody>${자산유형}</tbody>
+    </table>
+    <p class="lead" style="margin-top:16px">취득가액 상위</p>
+    <table>
+      <thead><tr><th style="width:38%">재산명</th><th style="width:14%">구분</th><th>취득가액</th><th style="width:13%" class="hide-sm">취득일</th><th style="width:10%">보고</th></tr></thead>
+      <tbody>${자산상위}</tbody>
+    </table>
+    ${d.자산.미보고 ? `<p class="lead" style="color:var(--seal)">취득보고 미완료 ${d.자산.미보고}건 — 취득 후 15일 경과분은 소급보고 필요(R-06).</p>` : ''}
+  </section>` : ''}
+
+  <div class="axis"><span>Ⅲ</span><b>정산</b><em>보조금 집행 확정 · 잔액 반납 · 증빙 보존</em></div>
+  ${사업비표}
+
 
   <section>
     <h2>정산 준비 상태<em>보조금 관리에 관한 법률 · 국고보조금 통합관리지침</em></h2>
@@ -311,7 +446,7 @@ function render(d){
   </section>
 
   <section>
-    <h2>보조비목별 총괄명세서<em>행 배경의 채움이 집행률입니다</em></h2>
+    <h2>보조비목별 총괄명세서<em>증빙 원장 기준 · 행 배경의 채움이 집행률입니다</em></h2>
     <table>
       <thead><tr>
         <th style="width:17%">보조비목</th><th style="width:17%">보조세목</th>
@@ -342,37 +477,6 @@ function render(d){
     <p class="lead">증빙 검토 상태 — ${상태}</p>
   </section>
 
-  ${준공 ? `<section>
-    <h2>준공 준비 현황<em>단위공사 ${d.준공.length}건 · Notion 준공산출물 DB 연동</em></h2>
-    <p class="lead">진도율·상태·수행사는 Notion 에서 관리되며 매일 07:00 자동 반영됩니다. 필수문서 ${문서확보}/${문서필요}종 확보.</p>
-    <table>
-      <thead><tr><th style="width:34%">단위공사</th><th style="width:14%">유형</th><th style="width:20%" class="hide-sm">수행사</th><th style="width:10%">진도</th><th style="width:12%">문서</th><th style="width:10%">상태</th></tr></thead>
-      <tbody>${준공}</tbody>
-    </table>
-    <p class="lead">준공검사가 끝나도 필수문서가 결손이면 정산 검증에서 지적됩니다(R-09).</p>
-  </section>` : ''}
-
-  ${d.자산 && d.자산.건수 ? `<section>
-    <h2>중요재산 현황<em>${d.자산.건수}건 · 취득가액 ${억(d.자산.취득가액)}억원 · 자산관리 시스템 연동</em></h2>
-    <p class="lead">별도 <a href="https://leesungho-ai.github.io/Asan-asset-management/" target="_blank" rel="noopener">자산관리 시스템</a>에서 취득가액 50만원 초과분을 가져옵니다. 취득 후 15일 이내 보고 의무(지침 §46①).</p>
-    <table>
-      <thead><tr><th>재산구분</th><th class="hide-sm">건수</th><th>취득가액</th></tr></thead>
-      <tbody>${자산유형}</tbody>
-    </table>
-    <p class="lead" style="margin-top:16px">취득가액 상위</p>
-    <table>
-      <thead><tr><th style="width:38%">재산명</th><th style="width:14%">구분</th><th>취득가액</th><th style="width:13%" class="hide-sm">취득일</th><th style="width:10%">보고</th></tr></thead>
-      <tbody>${자산상위}</tbody>
-    </table>
-    ${d.자산.미보고 ? `<p class="lead" style="color:var(--seal)">취득보고 미완료 ${d.자산.미보고}건 — 취득 후 15일 경과분은 소급보고 필요(R-06).</p>` : ''}
-  </section>` : ''}
-
-  ${산출물 ? `<section>
-    <h2>산출물 내려받기<em>${d.산출물.length}건 · 워크플로가 만든 최신본</em></h2>
-    <p class="lead">엑셀이 갱신되거나 준공대장이 바뀌면 자동으로 다시 만들어집니다.</p>
-    ${산출물}
-  </section>` : ''}
-
   ${질의 ? `<section>
     <h2>회신 대기 중인 확인사항<em>${미확정}건</em></h2>
     <p class="lead">아래가 확정되어야 기준정보가 잠기고 정산보고서를 낼 수 있습니다.</p>
@@ -382,9 +486,15 @@ function render(d){
     </table>
   </section>` : ''}
 
+  ${산출물 ? `<section>
+    <h2>산출물 내려받기<em>${d.산출물.length}건 · 워크플로가 만든 최신본</em></h2>
+    <p class="lead">엑셀이 갱신되거나 준공대장이 바뀌면 자동으로 다시 만들어집니다.</p>
+    ${산출물}
+  </section>` : ''}
+
   <div class="foot">
     <b>이 화면은 집계값만 표시합니다.</b> 개인 성명·생년월일·사업자등록번호·거래처별 개별 금액은 포함되지 않습니다.
-    원장은 비공개 저장소에서 관리되며, 매일 07:00에 갱신된 집계가 이곳에 배포됩니다.<br>
+    매일 07:00에 갱신된 집계가 이곳에 배포됩니다.<br>
     ㈜제일엔지니어링종합건축사사무소 PMO · 상무 이성호 · 생성 ${생성.toLocaleString('ko-KR')}
   </div>`;
 }

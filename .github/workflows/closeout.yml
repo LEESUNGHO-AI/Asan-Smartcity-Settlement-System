@@ -1,0 +1,118 @@
+name: 최종산출물 생성 (준공·이관·정산)
+
+# 원장이 바뀌거나 매일 아침, 사업 종결 3축의 최종산출물을 output/ 에 다시 만든다.
+#   Ⅰ 준공  준공서류(조서·검수·인계) · 준공검사 개별검사표 · 실시현황/결과보고
+#   Ⅱ 이관  인계·인수 패키지 · 이관 총괄표
+#   Ⅲ 정산  사업비(BMS 정본) · 법정서식(별지 1~4호) · 종합 엑셀 · 사업 종결 추진현황 보고
+# 사람이 할 일은 data/*.json 을 PR 로 고치는 것뿐이다.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'data/inspection.json'
+      - 'data/handover.json'
+      - 'data/completion.json'
+      - 'data/assets.json'
+      - 'data/baseline.json'
+      - 'codes/lifecycle.json'
+      - 'codes/inspection-checklists.json'
+      - 'scripts/generate-closeout.js'
+      - 'scripts/lib/**'
+  schedule:
+    - cron: '40 22 * * *'   # 매일 07:40 KST (동기화·단위시스템 연동 이후)
+  workflow_dispatch:
+    inputs:
+      only:
+        description: '일부만 생성 (비우면 전체 / 준공 / 이관 / 종합)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ledger-write
+  cancel-in-progress: false
+
+jobs:
+  closeout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20', cache: 'npm' }
+      - run: npm ci
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install openpyxl
+
+      - name: 저장소 공개 여부 확인
+        id: vis
+        run: |
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo "is_public=false" >> $GITHUB_OUTPUT
+          else
+            echo "is_public=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 사업비 연동 (BMS 정본) · 단위시스템 연동
+        run: |
+          node scripts/import-bms.js || echo "::warning::BMS 연동 실패 — 기존 스냅숏 사용"
+          node scripts/connect-units.js || true
+
+      - name: 법정요건 검증 (준공·이관·정산 규칙 포함)
+        run: |
+          node scripts/validate.js --json > validation-report.json || true
+          node scripts/validate.js | tail -3 || true
+
+      - name: Ⅰ 준공 — 준공서류(조서·검수·인계)
+        if: ${{ github.event.inputs.only == '' || github.event.inputs.only == '준공' || github.event_name != 'workflow_dispatch' }}
+        run: node scripts/generate-completion.js --all
+
+      - name: Ⅰ·Ⅱ·종합 — 준공검사 · 이관 패키지 · 종결 추진현황
+        env:
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then node scripts/generate-closeout.js --only "$ONLY"
+          else node scripts/generate-closeout.js; fi
+
+      - name: Ⅲ 정산 — 법정서식 · 종합 엑셀
+        if: ${{ github.event.inputs.only == '' || github.event_name != 'workflow_dispatch' }}
+        run: |
+          node scripts/generate-legal-forms.js --org JEIL --status "확정,제출완료" || echo "::warning::법정서식 생성 실패 — 로그 확인"
+          python3 scripts/export-workbook.py || echo "::warning::종합 엑셀 생성 실패 — 로그 확인"
+
+      - name: 대시보드 집계 갱신
+        run: node scripts/publish-dashboard.js
+
+      - name: 커밋
+        run: |
+          if git diff --quiet data/ dashboard/ && [ -z "$(git status --porcelain output/ 2>/dev/null)" ]; then
+            echo "변경 없음"; exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/bms-execution.json dashboard/ output/
+          git commit -m "chore: 최종산출물 갱신 — 준공·이관·정산 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST)"
+          git pull --rebase origin main
+          git push
+
+      - name: Slack 알림
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/notify-slack.js --file validation-report.json || true
+
+      # 공개 저장소의 아티팩트는 누구나 받을 수 있으므로 비공개일 때만 묶음으로 올린다.
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.vis.outputs.is_public != 'true'
+        with:
+          name: 최종산출물-준공-이관-정산
+          path: |
+            output/*.docx
+            output/*.xlsx
+            validation-report.json
+          retention-days: 90

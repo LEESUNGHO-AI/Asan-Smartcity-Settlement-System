@@ -28,6 +28,10 @@ const completion = read('data/completion.json').레코드;
 const codes = read('codes/expense-categories.json');
 const orgs = read('codes/organizations.json').코드;
 
+// 검증 규칙 → 3축(준공·이관·정산) 분류
+const 축of = (rule) => (['R-09', 'R-12', 'R-26'].includes(rule) ? '준공'
+  : ['R-27', 'R-28'].includes(rule) ? '이관' : '정산');
+
 // ── 검증 결과 ────────────────────────────────────────────
 let 검증 = { 오류: 0, 경고: 0, 항목: [] };
 try {
@@ -65,12 +69,17 @@ try {
     'R-21': '생년월일 마스킹 누락',
     'R-22': '예산 초과·비목 외 집행',
     'R-23': '환불·정정(음수 집행)',
+    'R-26': '준공검사 실시·지적사항 조치 관리',
+    'R-27': '준공 후 아산시 이관 미완료',
+    'R-28': '이관 패키지 자산 누락',
+    'R-29': '인수 단위사업 중요재산 취득보고 미완료',
+    'R-30': 'BMS 사업비 ↔ 증빙 원장 대사 차이',
     'SCHEMA': '데이터 구조 위반',
   };
   검증 = {
     오류: r.오류, 경고: r.경고,
     항목: Object.values(묶음)
-      .map((x) => ({ ...x, 요약: 설명[x.규칙] || '' }))
+      .map((x) => ({ ...x, 요약: 설명[x.규칙] || '', 축: 축of(x.규칙) }))
       .sort((a, b) => (a.수준 === b.수준 ? b.건수 - a.건수 : a.수준 === 'ERROR' ? -1 : 1)),
   };
 } catch (err) {
@@ -124,6 +133,87 @@ const 준공 = completion.map((c) => {
            진도율: c.물리적진도율 ?? null, 문서확보: 확보, 문서필요: 필수.length };
 });
 
+// ── 준공 → 이관 → 정산 3축 (codes/lifecycle.json) ────────
+const 있으면 = (p, k) => (fs.existsSync(path.join(ROOT, p)) ? read(p)[k] : null);
+const lifecycle = 있으면('codes/lifecycle.json', '축') || [];
+const inspection = 있으면('data/inspection.json', '레코드') || [];
+const handover = 있으면('data/handover.json', '레코드') || [];
+const 단계집계 = (축코드, recs) => {
+  const 축 = lifecycle.find((x) => x.코드 === 축코드);
+  if (!축) return [];
+  return 축.단계.map((st) => {
+    const c = { 코드: st.코드, 명칭: st.명칭, 완료: 0, 진행중: 0, 대상: 0 };
+    for (const r of recs) {
+      const d = (r.단계 || []).find((x) => x.코드 === st.코드);
+      if (!d || d.상태 === '해당없음') continue;
+      c.대상++;
+      if (d.상태 === '완료') c.완료++;
+      else if (d.상태 === '진행중') c.진행중++;
+    }
+    return c;
+  });
+};
+const 자산수by단위 = {};
+for (const a of assets) 자산수by단위[a.단위사업] = (자산수by단위[a.단위사업] || 0) + 1;
+const 준공검사 = inspection.map((x) => ({
+  검사ID: x.검사ID, 준공ID: x.준공ID, 대상명: x.대상명, 수행사: x.수행사 || null,
+  검사기간: x.검사기간 || null, 준공계제출일: x.준공계제출일 || null,
+  검사기관: (x.검사자 || {}).기관 || null,
+  단계: (x.단계 || []).map((d) => ({ 코드: d.코드, 상태: d.상태, 일자: d.일자 || null })),
+  설비: (x.대상설비 || []).length,
+  판정완료: (x.대상설비 || []).filter((e) => e.판정).length,
+  불합격: (x.대상설비 || []).filter((e) => e.판정 === 'U/A').length,
+  지적: (x.지적사항 || []).length,
+  지적미조치: (x.지적사항 || []).filter((f) => !['조치완료', '재검사합격'].includes(f.상태)).length,
+  검토의견: x.계획서검토의견 || [],
+  결과: (x.결과 || {}).판정 || null,
+}));
+const 이관 = handover.map((h) => ({
+  이관ID: h.이관ID, 준공ID: h.준공ID, 단위사업: h.단위사업, 명칭: h.명칭, 상태: h.상태,
+  인수기관: h.인수기관, 운영주체: h.운영주체 || null,
+  단계완료: (h.단계 || []).filter((d) => d.상태 === '완료').length, 단계전체: (h.단계 || []).length,
+  패키지: (h.패키지 || []).map((p) => ({ 구분: p.구분, 상태: p.상태 })),
+  단위자산: 자산수by단위[h.단위사업] || 0,
+  무상유지보수_년: (h.하자담보 || {}).무상유지보수_년 ?? null,
+}));
+const 확정증빙 = evidence.filter((e) => e.검토상태 === '확정').length;
+
+// ── 사업비 정본: BMS (scripts/import-bms.js) ─────────────
+const bmsExec = 있으면('data/bms-execution.json', '합계') ? read('data/bms-execution.json') : null;
+const 증빙집행 = evidence.reduce((s, e) => s + (e.집행금액 || 0), 0);
+const 사업비 = bmsExec ? {
+  출처: 'BMS', 기준일시: bmsExec.BMS기준일시, 총사업비: bmsExec.총사업비,
+  합계: bmsExec.합계, 재원: bmsExec.재원 || [], 비목별: bmsExec.비목별,
+  주요항목: [...bmsExec.항목].sort((a, b) => b.예산 - a.예산).slice(0, 15)
+    .map((i) => ({ 항목명: i.항목명, 비목: i.비목, 비목코드: i.비목코드, 예산: i.예산, 집행: i.집행, 집행률: i.집행률, 상태: i.상태 })),
+  품질경고: bmsExec.항목.filter((i) => i.품질경고).length,
+  증빙반영: { 집행: 증빙집행, 비율: bmsExec.합계.집행 ? 증빙집행 / bmsExec.합계.집행 : 0 },
+} : null;
+const 생애주기 = {
+  축: lifecycle.map((x) => ({ 코드: x.코드, 명칭: x.명칭, 목적: x.목적 })),
+  준공: {
+    대상: completion.length,
+    완료: completion.filter((c) => ['준공완료', '인계완료'].includes(c.상태)).length,
+    검사기록: inspection.length,
+    문서확보: completion.reduce((s, c) => s + c.문서.filter((d) => d.필수여부 !== false && ['제출완료', '확정'].includes(d.상태)).length, 0),
+    문서필요: completion.reduce((s, c) => s + c.문서.filter((d) => d.필수여부 !== false).length, 0),
+    단계: 단계집계('C', inspection),
+  },
+  이관: {
+    대상: handover.length,
+    인수완료: handover.filter((h) => h.상태 === '인수완료').length,
+    운영주체지정: handover.filter((h) => h.운영주체).length,
+    단계: 단계집계('H', handover),
+  },
+  정산: {
+    집행률: 사업비 ? 사업비.합계.집행률 : null,
+    증빙반영률: 사업비 ? 사업비.증빙반영.비율 : null,
+    증빙: evidence.length, 확정: 확정증빙,
+    중요재산: assets.length, 취득보고: assets.filter((a) => a.보고 && a.보고.취득보고일).length,
+    기준정보미확정: (base.미확정사항 || []).filter((x) => x.상태 !== '회신완료').length,
+  },
+};
+
 // ── 산출물 목록 ───────────────────────────────────────
 // output/ 의 파일을 대시보드에서 바로 받을 수 있도록 목록을 만든다.
 const 분류 = (n) =>
@@ -133,6 +223,11 @@ const 분류 = (n) =>
   : n.startsWith('[별지3호]') ? '법정서식 · 총괄명세서'
   : n.startsWith('[별지4호]') ? '법정서식 · 일자별 집행명세서'
   : n.startsWith('보조사업_집행결과') ? '집행결과 제출 양식(사업 자체 양식)'
+  : n.startsWith('사업종결_추진현황') ? '사업 종결 추진현황(3축 종합)'
+  : n.startsWith('준공검사_개별검사표') ? 'Ⅰ 준공 · 개별 검사표'
+  : n.startsWith('준공검사_') ? 'Ⅰ 준공 · 검사 실시현황/결과보고'
+  : n.startsWith('이관_총괄표') ? 'Ⅱ 이관 · 총괄표'
+  : n.startsWith('이관_인계인수패키지') ? 'Ⅱ 이관 · 인계·인수 패키지'
   : n.startsWith('준공서류_확보현황') ? '준공서류 확보 현황'
   : n.startsWith('준공검사조서') ? '준공검사조서'
   : n.startsWith('검수조서') ? '검수조서'
@@ -202,6 +297,10 @@ const out = {
         취득가액: a.취득가액, 취득일: a.취득일, 처분제한: (a.처분제한 || {}).기간_년, 보고: !!(a.보고 && a.보고.취득보고일) })),
   },
   준공,
+  사업비,
+  생애주기,
+  준공검사,
+  이관,
   산출물,
   출처요약,
   검증,
@@ -224,4 +323,5 @@ fs.writeFileSync(path.join(ROOT, 'dashboard/data.json'), 직렬.length > 0 ? JSO
 console.log('dashboard/data.json 생성 완료');
 console.log(`  비목 ${비목별.length}개 · 증빙 ${evidence.length}건 · 검증 오류 ${검증.오류} 경고 ${검증.경고}`);
 console.log(`  집행률 ${(out.집행.집행률 * 100).toFixed(1)}% (${총집행.toLocaleString('ko-KR')} / ${총예산.toLocaleString('ko-KR')})`);
+if (사업비) console.log(`  사업비(BMS) 집행률 ${(사업비.합계.집행률 * 100).toFixed(1)}% · 증빙 반영 ${(사업비.증빙반영.비율 * 100).toFixed(1)}%`);
 console.log('  개인정보 검사 통과 — 성명·생년월일·사업자등록번호 미포함');
