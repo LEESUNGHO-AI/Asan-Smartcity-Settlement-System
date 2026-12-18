@@ -284,11 +284,11 @@ function render(d){
   }).join('');
 
   const RAW = 'https://github.com/LEESUNGHO-AI/Asan-Smartcity-Settlement-System/raw/main/output/';
-  const 종류순 = ['사업 종결 추진현황(3축 종합)','Ⅰ 준공 · 검사 실시현황/결과보고','Ⅰ 준공 · 개별 검사표','Ⅱ 이관 · 총괄표','Ⅱ 이관 · 인계·인수 패키지','종합 내역 (엑셀)','법정서식 · 실적보고서','법정서식 · 정산보고서','법정서식 · 총괄명세서','법정서식 · 일자별 집행명세서','집행결과 제출 양식(사업 자체 양식)','준공서류 확보 현황','준공검사조서','검수조서','시설물 인계·인수서','기타'];
+  const 종류순 = ['사업 종결 추진현황(3축 종합)','Ⅰ 준공 · 검사 실시현황/결과보고','Ⅰ 준공 · 개별 검사표','Ⅱ 이관 · 총괄표','Ⅱ 이관 · 인계·인수 패키지','종합 내역 (엑셀)','법정서식 · 실적보고서','법정서식 · 정산보고서','법정서식 · 총괄명세서','법정서식 · 일자별 집행내역','법정서식 · 중요재산 현황','집행결과 제출 양식(사업 자체 양식)','준공서류 확보 현황','준공검사조서','검수조서','시설물 인계·인수서','기타'];
   const 묶음 = {};
   (d.산출물||[]).forEach(f => { (묶음[f.종류] = 묶음[f.종류] || []).push(f); });
   const 산출물 = 종류순.filter(k => 묶음[k]).map(k => `
-    <p style="margin:16px 0 4px;font-weight:600">${esc(k)} <span style="color:var(--ink-3);font-weight:400">${묶음[k].length}건</span></p>
+    <p style="margin:16px 0 4px;font-weight:600">${esc(k)} <span style="color:var(--ink-3);font-weight:400">${묶음[k].length}건${묶음[k][0].근거 ? ' · ' + esc(묶음[k][0].근거) : ''}</span></p>
     <table><tbody>${묶음[k].map(f => `<tr>
       <td><a href="${RAW}${encodeURIComponent(f.파일)}">${esc(f.파일)}</a></td>
       <td class="n" style="width:14%">${Math.round(f.크기/1024).toLocaleString('ko-KR')} KB</td>
