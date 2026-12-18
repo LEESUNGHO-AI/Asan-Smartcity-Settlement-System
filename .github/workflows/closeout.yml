@@ -19,6 +19,8 @@ on:
       - 'codes/source-rules.json'
       - 'scripts/generate-completion.js'
       - 'scripts/generate-legal-forms.js'
+      - 'scripts/prune-output.js'
+      - '.github/workflows/closeout.yml'
       - 'data/baseline.json'
       - 'codes/lifecycle.json'
       - 'codes/inspection-checklists.json'
