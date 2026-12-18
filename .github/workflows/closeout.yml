@@ -18,6 +18,7 @@ on:
       - 'codes/project-content.json'
       - 'codes/source-rules.json'
       - 'scripts/generate-completion.js'
+      - 'scripts/generate-legal-forms.js'
       - 'data/baseline.json'
       - 'codes/lifecycle.json'
       - 'codes/inspection-checklists.json'
@@ -93,6 +94,9 @@ jobs:
           node scripts/generate-legal-forms.js --org JEIL --status "확정,제출완료" || echo "::warning::법정서식 생성 실패 — 로그 확인"
           python3 scripts/export-workbook.py || echo "::warning::종합 엑셀 생성 실패 — 로그 확인"
 
+      - name: 옛 산출물 정리 (최신본만 유지)
+        run: node scripts/prune-output.js
+
       - name: 대시보드 집계 갱신
         run: node scripts/publish-dashboard.js
 
@@ -103,7 +107,7 @@ jobs:
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/bms-execution.json data/wbs-progress.json data/source-register.json dashboard/ output/
+          git add -A data/bms-execution.json data/wbs-progress.json data/source-register.json dashboard/ output/
           git commit -m "chore: 최종산출물 갱신 — 준공·이관·정산 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST)"
           git pull --rebase origin main
           git push

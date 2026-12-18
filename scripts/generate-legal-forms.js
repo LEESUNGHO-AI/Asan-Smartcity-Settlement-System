@@ -23,12 +23,12 @@ const path = require('path');
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
   WidthType, ShadingType, AlignmentType, BorderStyle, VerticalAlign,
-  Footer, PageNumber, PageBreak, convertMillimetersToTwip,
+  Footer, PageNumber, PageBreak, PageOrientation, convertMillimetersToTwip,
 } = require('docx');
 
 const ROOT = path.resolve(__dirname, '..');
 const FONT = '맑은 고딕';
-const W = 9639;
+let W = 9639; // 가로 문서는 14570
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const ORG = arg('--org', 'JEIL');
@@ -41,6 +41,11 @@ const codes = read('codes/expense-categories.json');
 const orgs = read('codes/organizations.json').코드;
 const 기관명 = (orgs.find((o) => o.코드 === ORG) || {}).명칭 || ORG;
 
+const comp = read('data/completion.json').레코드;
+const assets = read('data/assets.json').레코드;
+const content = fs.existsSync(path.join(ROOT, 'codes/project-content.json')) ? read('codes/project-content.json') : { 단위공사: {} };
+const profile = fs.existsSync(path.join(ROOT, 'codes/project-profile.json')) ? read('codes/project-profile.json') : {};
+const 성과지표 = profile.성과지표 || [];
 const all = read('data/evidence.json').레코드.filter((e) => e.기관 === ORG && STATUS.includes(e.검토상태));
 
 const num = (n) => (n ?? 0).toLocaleString('ko-KR');
@@ -48,7 +53,7 @@ const 천원 = (n) => Math.round((n ?? 0) / 1000).toLocaleString('ko-KR');
 const kdate = (s) => (s ? String(s).replace(/-/g, '. ') + '.' : '        .    .    .');
 const pct = (b, a) => (a > 0 ? ((b / a) * 100).toFixed(1) + '%' : '-');
 const 비목순 = codes.비목.map((b) => b.코드);
-const 오늘 = new Date().toISOString().slice(0, 10);
+const 오늘 = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // KST
 
 // ── 재원 분류: 국비=보조금, 도비+시비=지방자치단체부담금, 자기부담금 ──
 function 재원3분류(list) {
@@ -132,184 +137,233 @@ function 초안배너() {
 }
 
 // ════════════════════════════════════════════════════════
-// 별지 제1호 — 실적보고서
+// 공식 서식 공통 — 「보조사업 정산보고서 작성지침」 별지 제1~4호 구성에 맞춘다
+//   1. 일반현황  2. 당해연도 협약 보조사업비(ⓐ~ⓔ)  …
+// 재원 구분: 보조금(ⓐ)=국고보조금(국비), 지자체부담금(ⓑ)=시도(도비)·시군구(시비), 자기부담금(ⓒ)
+// ════════════════════════════════════════════════════════
+const 협약 = (() => {
+  const g = base.사업.총사업비.재원별 || {};
+  const a = g.국비 || 0, b1 = g.도비 || 0, b2 = g.시비 || 0, c0 = g.자기부담금 || 0;
+  return { a, b1, b2, b: b1 + b2, c: c0, d: a + b1 + b2 + c0 };
+})();
+function 재원별(list) {
+  const r0 = { a: 0, b1: 0, b2: 0, c: 0 };
+  for (const e of list) {
+    if (e.재원 === '국비') r0.a += e.집행금액;
+    else if (e.재원 === '도비') r0.b1 += e.집행금액;
+    else if (e.재원 === '시비') r0.b2 += e.집행금액;
+    else if (e.재원 === '자기부담금') r0.c += e.집행금액;
+    else r0.a += e.집행금액;
+  }
+  r0.b = r0.b1 + r0.b2; r0.d = r0.a + r0.b + r0.c;
+  return r0;
+}
+const 금 = (n) => (n === null || n === undefined ? '' : 천원(n));
+const 미기재 = '(e나라도움 등록정보 확인 후 기재)';
+function 일반현황() {
+  const 사 = base.사업;
+  return kv([
+    ['중앙관서명', 사.소관부처 || '국토교통부', '전담기관', 사.전담기관 || '한국스마트도시협회'],
+    ['프로그램명', 사.프로그램명 || 미기재, '단위사업명', 사.단위사업명 || 미기재],
+    ['세부사업명', 사.세부사업명 || 미기재, '내역사업명', 사.내역사업명 || '-'],
+    ['상위보조사업', 사.상위보조사업명 || '아산시 강소형 스마트시티 조성사업(보조사업자 아산시)', '보조사업명', 사.사업명],
+    ['보조사업자', 기관명, '대표자', '상무 이성호  (인)'],
+    ['보조사업 담당자', '사업관리(PMO) 담당', '제 출 일', kdate(오늘)],
+    ['총 사업기간', `${kdate(사.사업기간.개시일)} ~ ${kdate(사.사업기간.종료일)}`, '당해연도 사업기간', `${kdate(오늘.slice(0, 4) + '-01-01')} ~ ${kdate(사.사업기간.종료일)}`],
+  ]);
+}
+function 협약표() {
+  const 비율 = (x) => (협약.d ? ((x / 협약.d) * 100).toFixed(1) + '%' : '-');
+  return table(
+    ['보조금(ⓐ)\n국고보조금', '지자체부담금(ⓑ)\n시도', '지자체부담금(ⓑ)\n시군구', '자기부담금\n(ⓒ)', '합계\n(ⓓ=ⓐ+ⓑ+ⓒ)', '보조금비율\n(ⓔ=ⓐ÷ⓓ)'],
+    [[{ t: 금(협약.a), align: 'r' }, { t: 금(협약.b1), align: 'r' }, { t: 금(협약.b2), align: 'r' }, { t: 금(협약.c), align: 'r' }, { t: 금(협약.d), align: 'r', bold: true }, { t: 비율(협약.a), align: 'c' }]],
+    [18, 17, 17, 14, 18, 16]);
+}
+
+// ════════════════════════════════════════════════════════
+// 별지 제1호 — 보조사업 실적보고서
 // ════════════════════════════════════════════════════════
 function 실적보고서() {
   const c = [];
-  const 집행 = all.reduce((s, e) => s + e.집행금액, 0);
-  const 재원 = 재원3분류(all);
-  const 총 = base.사업.총사업비.금액;
-
+  const 집 = 재원별(all);
   c.push(...표제('보조사업 실적보고서', '별지 제1호서식'));
   c.push(...초안배너());
+  c.push(절('1. 일반현황'), 일반현황());
+  c.push(절('2. 당해연도 협약 보조사업비'));
+  c.push(p('(단위: 천원 · 총보조사업비 기준)', { align: AlignmentType.RIGHT, size: 16 }));
+  c.push(협약표());
+  c.push(p('※ 간접보조사업자(호서대·충남연구원·KAIST) 이전분을 포함한 총보조사업비 기준임', { size: 16, color: '595959', before: 60 }));
 
-  c.push(절('Ⅰ. 일반현황'));
-  c.push(kv([
-    ['보조사업자', 기관명, '대표자', '상무 이성호  (인)'],
-    ['사 업 명', base.사업.사업명],
-    ['세부사업명', base.사업.세부사업명 || '-'],
-    ['사업기간', `${kdate(base.사업.사업기간.개시일)} ~ ${kdate(base.사업.사업기간.종료일)}`],
-    ['소관부처', base.사업.소관부처 || '국토교통부', '전담기관', base.사업.전담기관 || '한국스마트도시협회'],
-    ['제 출 일', kdate(오늘)],
-  ]));
-
-  c.push(절('Ⅱ. 보조사업 개요'));
-  c.push(kv([['사업목적', '디지털 OASIS 구현을 통한 지역 경제 활성화 및 데이터 기반 스마트시티 조성']]));
-  // 추진실적은 집행·진척 데이터로 자동 요약
-  const 집행액 = all.reduce((s2, e) => s2 + e.집행금액, 0);
-  c.push(p('○ 추진방법', { bold: true, before: 140 }));
-  c.push(p('  단위사업 9종(디지털 OASIS SPOT·이노베이션 스퀘어·스마트폴·무인매장·유무선통신망·DRT·AI융합플랫폼·연구리빙랩·사업관리)을 컨소시엄 5개 기관이 분담 수행', { size: 17 }));
-  c.push(p('○ 추진실적', { bold: true, before: 140 }));
-  c.push(p(`  총사업비 ${num(base.사업.총사업비.금액)}원 중 ${num(집행액)}원 집행(${pct(집행액, base.사업.총사업비.금액)}). 증빙 ${num(all.length)}건. 중요재산 취득 진행 중`, { size: 17 }));
-  c.push(p('  ※ 세부 추진실적은 별도 기재', { size: 15, color: '888888' }));
-  c.push(빈칸(1));
-  c.push(p('○ 사업성과', { bold: true, before: 140 }));
-  c.push(p('  ※ 협약 성과지표 달성 결과 기재', { size: 15, color: '888888' }));
-  c.push(빈칸(2));
-  c.push(p('○ 성과 활용계획', { bold: true, before: 140 }));
-  c.push(p('  ※ 준공 후 3년 운영단계(2027~2029) 활용계획 기재', { size: 15, color: '888888' }));
-  c.push(빈칸(1));
-
-  c.push(절('Ⅲ. 수행목표 대비 실적'));
-  c.push(table(['성과지표', '목표', '실적', '달성률', '비고'],
-    [1, 2, 3, 4].map((i) => [{ t: '', align: 'c' }, { t: '', align: 'c' }, { t: '', align: 'c' }, { t: '', align: 'c' }, '']),
-    [30, 16, 16, 14, 24]));
-  c.push(p('※ 협약 성과지표를 기재하고 측정 결과를 첨부함', { size: 16, color: '595959', before: 60 }));
-
-  c.push(절('Ⅳ. 사업비 집행결과'));
+  c.push(절('3. 보조사업의 목표, 사업수행 실적 및 목표달성 여부'));
+  c.push(p('가. 사업성과', { bold: true, before: 80 }));
+  c.push(table(['성과지표(단위)', '측정방법 또는 산식', '목표치', '실적치', '달성률'],
+    성과지표.length ? 성과지표.map((k) => [k.지표, k.산식 || '', { t: k.목표 ?? '', align: 'c' }, { t: k.실적 ?? '', align: 'c' }, { t: k.목표 && k.실적 != null ? pct(k.실적, k.목표) : '', align: 'c' }])
+      : [1, 2, 3].map(() => ['', '', '', '', '']),
+    [26, 30, 14, 14, 16]));
+  if (!성과지표.length) c.push(p('※ 실시계획(국토부 승인) 성과지표를 codes/project-profile.json 성과지표에 등록하면 자동 기재됨', { size: 16, color: 'C00000', before: 40 }));
+  c.push(p('나. 세부추진계획 및 실적', { bold: true, before: 160 }));
+  c.push(table(['세부과제명', '계약상대자', '추진계획(구축 내용)', '추진실적', '공정'],
+    comp.map((x) => {
+      const k = (content.단위공사 || {})[x.준공ID] || {};
+      const 내용 = (k.구축내용 || []).map((z) => `${z.항목} ${z.수량}`).join(', ');
+      return [x.명칭, { t: k.계약상대자 || x.수행사 || '', align: 'c' }, 내용 || (k.개요 || ''), { t: x.상태, align: 'c' }, { t: (x.물리적진도율 ?? 0) + '%', align: 'c' }];
+    }), [22, 16, 40, 11, 11]));
+  c.push(p('다. 재원조달실적', { bold: true, before: 160 }));
+  const 연도 = [...new Set(all.map((e) => e.집행일자.slice(0, 4)))].sort();
   c.push(p('(단위: 천원)', { align: AlignmentType.RIGHT, size: 16 }));
-  c.push(table(
-    ['구　분', '보조금(국비)', '지방자치단체\n부담금', '자기부담금', '계'],
-    [
-      [{ t: '사업비', align: 'c', bold: true }, { t: 천원(총 * 0.5), align: 'r' }, { t: 천원(총 * 0.5), align: 'r' }, { t: 천원(0), align: 'r' }, { t: 천원(총), align: 'r', bold: true }],
-      [{ t: '집행액', align: 'c', bold: true }, { t: 천원(재원.보조금), align: 'r' }, { t: 천원(재원.지방비), align: 'r' }, { t: 천원(재원.자부담), align: 'r' }, { t: 천원(집행), align: 'r', bold: true }],
-      [{ t: '집행률', align: 'c', bold: true, fill: 'F2F2F2' },
-        { t: pct(재원.보조금, 총 * 0.5), align: 'c', fill: 'F2F2F2' },
-        { t: pct(재원.지방비, 총 * 0.5), align: 'c', fill: 'F2F2F2' },
-        { t: '-', align: 'c', fill: 'F2F2F2' },
-        { t: pct(집행, 총), align: 'c', bold: true, fill: 'F2F2F2' }],
-    ], [16, 22, 22, 18, 22]));
-  c.push(p('※ 세부 집행내역은 정산보고서 별지 제3호·제4호서식에 따름', { size: 16, color: '595959', before: 60 }));
+  c.push(table(['구분', '국고보조금', '시도', '시군구', '자기부담금', '계'],
+    [...연도.map((y) => { const z = 재원별(all.filter((e) => e.집행일자.startsWith(y))); return [{ t: y + '년', align: 'c' }, { t: 금(z.a), align: 'r' }, { t: 금(z.b1), align: 'r' }, { t: 금(z.b2), align: 'r' }, { t: 금(z.c), align: 'r' }, { t: 금(z.d), align: 'r' }]; }),
+      [{ t: '합계', align: 'c', bold: true, fill: 'F2F2F2' }, { t: 금(집.a), align: 'r', bold: true, fill: 'F2F2F2' }, { t: 금(집.b1), align: 'r', bold: true, fill: 'F2F2F2' }, { t: 금(집.b2), align: 'r', bold: true, fill: 'F2F2F2' }, { t: 금(집.c), align: 'r', bold: true, fill: 'F2F2F2' }, { t: 금(집.d), align: 'r', bold: true, fill: 'F2F2F2' }]],
+    [14, 18, 17, 17, 16, 18]));
+  c.push(p(`※ 증빙 원장 검토상태 [${STATUS.join(', ')}] 기준. BMS 집행액과 차이가 있으면 증빙 반영 후 재생성`, { size: 16, color: '595959', before: 60 }));
 
+  c.push(절('4. 목표 달성·미달성·초과달성의 원인 분석'));
+  const 미완 = comp.filter((x) => (x.물리적진도율 ?? 0) < 100);
+  c.push(p(`○ 단위공사 ${comp.length}건 중 ${comp.length - 미완.length}건 공정 완료, ${미완.length}건 진행 중임`, { size: 18, left: 200 }));
+  c.push(p('○ 주요 지연 사유: OASIS SPOT 부지 정비 공정 소요, DRT 발주 지연(한정면허 방식 전환), 서비스 인프라 통합시험 미실시 — 사업기간 연장(2027. 3. 31.) 신청 중', { size: 18, left: 200 }));
+  c.push(빈칸(2));
+  c.push(절('5. 외부 지적사항 및 향후 개선계획'));
+  c.push(table(['외부 지적사항(국회, 감사원 등)', '향후 개선계획'], [['', ''], ['', '']], [50, 50]));
+  c.push(p('※ 첨부: 정산보고서(별지 제2호), 사업계획서, 그 밖에 중앙관서의 장이 정하는 서류', { size: 16, color: '595959', before: 100 }));
   c.push(...서명부('보조사업 실적을 위와 같이 보고합니다.'));
   return c;
 }
 
 // ════════════════════════════════════════════════════════
-// 별지 제2호 — 정산보고서
+// 별지 제2호 — 보조사업 정산보고서 (ⓐ~ⓤ 산출)
 // ════════════════════════════════════════════════════════
 function 정산보고서() {
   const c = [];
-  const 집행 = all.reduce((s, e) => s + e.집행금액, 0);
-  const 재원 = 재원3분류(all);
-  const 총 = base.사업.총사업비.금액;
-  const 잔액 = 총 - 집행;
-
+  const 집 = 재원별(all);
   c.push(...표제('보조사업 정산보고서', '별지 제2호서식'));
   c.push(...초안배너());
+  c.push(절('1. 일반현황'), 일반현황());
+  c.push(절('2. 당해연도 협약 보조사업비'));
+  c.push(p('(단위: 천원 · 총보조사업비 기준)', { align: AlignmentType.RIGHT, size: 16 }));
+  c.push(협약표());
 
-  c.push(절('Ⅰ. 일반현황'));
-  c.push(kv([
-    ['보조사업자', 기관명, '대표자', '상무 이성호  (인)'],
-    ['사 업 명', base.사업.사업명],
-    ['사업기간', `${kdate(base.사업.사업기간.개시일)} ~ ${kdate(base.사업.사업기간.종료일)}`],
-    ['제 출 일', kdate(오늘)],
-  ]));
-
-  c.push(절('Ⅱ. 보조사업비 정산'));
+  c.push(절('3. 보조사업비 사용실적 및 보조금반환액 산출'));
   c.push(p('(단위: 천원)', { align: AlignmentType.RIGHT, size: 16 }));
-  c.push(table(
-    ['구　분', '보조금(국비)', '지방자치단체\n부담금', '자기부담금', '계'],
-    [
-      [{ t: '교부·확정액', align: 'c', bold: true }, { t: 천원(총 * 0.5), align: 'r' }, { t: 천원(총 * 0.5), align: 'r' }, { t: 천원(0), align: 'r' }, { t: 천원(총), align: 'r', bold: true }],
-      [{ t: '사용액(집행)', align: 'c', bold: true }, { t: 천원(재원.보조금), align: 'r' }, { t: 천원(재원.지방비), align: 'r' }, { t: 천원(재원.자부담), align: 'r' }, { t: 천원(집행), align: 'r', bold: true }],
-      [{ t: '집행잔액', align: 'c', bold: true }, { t: 천원(총 * 0.5 - 재원.보조금), align: 'r' }, { t: 천원(총 * 0.5 - 재원.지방비), align: 'r' }, { t: 천원(0 - 재원.자부담), align: 'r' }, { t: 천원(잔액), align: 'r', bold: true }],
-      [{ t: '이　자', align: 'c', bold: true, fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }],
-      [{ t: '반납액', align: 'c', bold: true, fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' }],
-    ], [16, 22, 22, 18, 22]));
-  c.push(p('※ 반납액 = 집행잔액 + 발생이자 (통합관리지침 §26)', { size: 16, color: '595959', before: 60 }));
-
-  c.push(절('Ⅲ. 정산 결과 요약'));
-  c.push(kv([
-    ['총사업비', `${num(총)}원`, '집행액', `${num(집행)}원`],
-    ['집행잔액', `${num(잔액)}원`, '집행률', pct(집행, 총)],
-    ['증빙 건수', `${num(all.length)}건`, '정산 기준일', kdate(오늘)],
-  ]));
-
-  c.push(절('Ⅳ. 첨부서류'));
-  c.push(table(['No', '첨　부　서　류', '해당'],
-    [
-      ['1', '별지 제3호서식 — 보조비목·보조세목별 총괄명세서', { t: '○', align: 'c' }],
-      ['2', '별지 제4호서식 — 일자별 집행명세서', { t: '○', align: 'c' }],
-      ['3', '보조금 전용계좌 거래내역', { t: '□', align: 'c' }],
-      ['4', '정산보고서 검증보고서 (교부액 1억원 이상)', { t: '□', align: 'c' }],
-      ['5', '집행잔액·이자 반납 영수증', { t: '□', align: 'c' }],
-    ], [8, 78, 14]));
-
+  const 열 = (o) => [o.a, o.b, o.c, o.a == null ? null : (o.a || 0) + (o.b || 0) + (o.c || 0)];
+  const 협 = { a: 협약.a, b: 협약.b, c: 협약.c };
+  const f = { a: 집.a, b: 집.b, c: 집.c };
+  const z = { a: 0, b: 0, c: 0 };
+  const m = { a: 협.a - f.a, b: 협.b - f.b, c: 협.c - f.c };
+  const 행 = [
+    ['당기분 협약액', 'ⓓ', 협],
+    ['당기분 집행액', 'ⓕ', f],
+    ['전기이월액', 'ⓖ', z],
+    ['전기이월분 집행액', 'ⓗ', z],
+    ['집행액 계', 'ⓘ=ⓕ+ⓗ', f],
+    ['수익금 발생액', 'ⓙ', z],
+    ['수익금 반환액', 'ⓚ', z],
+    ['수익금 미반환액', 'ⓛ=ⓙ-ⓚ', z],
+    ['당기분 집행잔액', 'ⓜ=ⓓ-ⓕ', m],
+    ['전기이월잔액', 'ⓝ=ⓖ-ⓗ', z],
+    ['집행잔액', 'ⓞ=ⓜ+ⓝ', m],
+    ['발생이자', 'ⓟ', { a: null, b: null, c: null }],
+    ['차기 이월액', 'ⓠ', z],
+    ['반환대상액(이자 제외)', 'ⓡ=ⓞ+ⓟ+ⓚ-ⓠ', m],
+  ];
+  c.push(table(['구　분', '기호·산식', '보조금', '지자체부담금', '자기부담금', '계'],
+    행.map(([n, s, o]) => { const v = 열(o); return [n, { t: s, align: 'c' }, { t: 금(v[0]), align: 'r' }, { t: 금(v[1]), align: 'r' }, { t: 금(v[2]), align: 'r' }, { t: 금(v[3]), align: 'r', bold: true }]; }),
+    [22, 18, 15, 15, 14, 16]));
+  c.push(p('□ 반환액', { bold: true, before: 160 }));
+  c.push(table(['보조금 반환액(ⓢ)', '지자체부담금 반환액(ⓣ)', '자기부담금 정산잔액(ⓤ=ⓡ-ⓢ-ⓣ)'],
+    [[{ t: 금(m.a) + ' + 이자', align: 'c' }, { t: 금(m.b) + ' + 이자', align: 'c' }, { t: 금(m.c), align: 'c' }]], [34, 33, 33]));
+  c.push(p('※ 총 사업기간 누계를 당기분으로 산출함(전기이월 0). 발생이자(ⓟ)는 보조금 전용계좌 이자 확정 후 기재', { size: 16, color: '595959', before: 60 }));
+  c.push(p('※ 반환액은 재원별 사용금액 잔액 기준(작성지침 주4). 사업기간 연장 승인 시 차기 이월액(ⓠ)으로 처리', { size: 16, color: '595959' }));
+  c.push(p('※ 첨부: 별지 제3호 보조비목별 총괄명세서, 별지 제4호 보조비목별 일자별 집행내역, 보조금 전용계좌 거래내역, 정산보고서 검증보고서(대상 시), 회계감사보고서(교부 10억원 이상 사업자)', { size: 16, color: '595959', before: 60 }));
   c.push(...서명부('위와 같이 보조사업비를 정산하여 보고합니다.'));
   return c;
 }
 
 // ════════════════════════════════════════════════════════
-// 별지 제3호 — 보조비목·보조세목별 총괄명세서
+// 별지 제3호 — 보조비목별 총괄명세서 (+ 보조사업비 변동 현황)
 // ════════════════════════════════════════════════════════
 function 총괄명세서() {
   const c = [];
-  c.push(...표제('보조비목·보조세목별 총괄명세서', '별지 제3호서식'));
+  c.push(...표제('보조비목별 총괄명세서', '별지 제3호서식'));
   c.push(...초안배너());
-  c.push(kv([['보조사업자', 기관명, '사 업 명', base.사업.사업명]]));
+  c.push(kv([['보조사업자', 기관명, '보조사업명', base.사업.사업명]]));
   c.push(p('(단위: 원)', { align: AlignmentType.RIGHT, size: 16, before: 100 }));
-
   const 집행 = {};
   for (const e of all) 집행[`${e.비목코드}-${e.세목코드}`] = (집행[`${e.비목코드}-${e.세목코드}`] || 0) + e.집행금액;
   const sorted = [...budget].sort((a, b) => (비목순.indexOf(a.비목코드) - 비목순.indexOf(b.비목코드)) || a.세목코드.localeCompare(b.세목코드));
-
   let A = 0, B = 0;
   const rows = sorted.map((b) => {
     const v = 집행[`${b.비목코드}-${b.세목코드}`] || 0; A += b.예산집행계획; B += v;
-    return [
-      { t: `${b.보조비목}(${b.비목코드})`, align: 'c' }, { t: `${b.보조세목}(${b.세목코드})`, align: 'c' },
-      { t: num(b.예산집행계획), align: 'r' }, { t: num(v), align: 'r' },
-      { t: num(b.예산집행계획 - v), align: 'r' }, { t: pct(v, b.예산집행계획), align: 'c' },
-    ];
+    return [{ t: `${b.보조비목}(${b.비목코드})`, align: 'c' }, { t: `${b.보조세목}(${b.세목코드})`, align: 'c' },
+      { t: num(b.예산집행계획), align: 'r' }, { t: num(v), align: 'r' }, { t: num(b.예산집행계획 - v), align: 'r' }, { t: pct(v, b.예산집행계획), align: 'c' }];
   });
-  rows.push([
-    { t: '합　계', align: 'c', bold: true, fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2' },
+  rows.push([{ t: '합　계', align: 'c', bold: true, fill: 'F2F2F2', span: 2 },
     { t: num(A), align: 'r', bold: true, fill: 'F2F2F2' }, { t: num(B), align: 'r', bold: true, fill: 'F2F2F2' },
-    { t: num(A - B), align: 'r', bold: true, fill: 'F2F2F2' }, { t: pct(B, A), align: 'c', bold: true, fill: 'F2F2F2' },
-  ]);
-  c.push(table(['보조비목', '보조세목', '예산액(A)', '집행액(B)', '잔액(A-B)', '집행률'], rows, [16, 18, 18, 18, 18, 12]));
-  c.push(p(`※ 집행액은 검토상태 [${STATUS.join(', ')}] ${num(all.length)}건의 합계임`, { size: 16, color: '595959', before: 80 }));
+    { t: num(A - B), align: 'r', bold: true, fill: 'F2F2F2' }, { t: pct(B, A), align: 'c', bold: true, fill: 'F2F2F2' }]);
+  c.push(table(['보조비목', '보조세목', '예산집행계획(A)', '집행액(B)', '집행잔액(A-B)', '집행률(B/A)'], rows, [16, 18, 18, 18, 18, 12]));
+  c.push(p(`※ 집행액은 증빙 원장 검토상태 [${STATUS.join(', ')}] ${num(all.length)}건의 합계임`, { size: 16, color: '595959', before: 80 }));
+  c.push(절('보조사업비 변동 현황'));
+  const 변동 = budget.filter((b) => b.변경사유 || b.변경이력);
+  c.push(table(['보조비목', '보조세목', '예산집행계획', '사　유'],
+    변동.length ? 변동.map((b) => [`${b.보조비목}(${b.비목코드})`, `${b.보조세목}(${b.세목코드})`, { t: num(b.예산집행계획), align: 'r' }, b.변경사유 || JSON.stringify(b.변경이력)])
+      : [['', '', '', '실시계획 변경(비목 변경) 승인 시 기재']], [18, 20, 20, 42]));
   return c;
 }
 
 // ════════════════════════════════════════════════════════
-// 별지 제4호 — 일자별 집행명세서
+// 별지 제4호 — 보조비목별 일자별 집행내역 (비목별 소계)
 // ════════════════════════════════════════════════════════
 function 일자별명세서() {
   const c = [];
-  c.push(...표제('일자별 집행명세서', '별지 제4호서식'));
+  c.push(...표제('보조비목별 일자별 집행내역', '별지 제4호서식'));
   c.push(...초안배너());
-  c.push(kv([['보조사업자', 기관명, '사 업 명', base.사업.사업명]]));
+  c.push(kv([['보조사업자', 기관명, '보조사업명', base.사업.사업명]]));
   c.push(p(`(단위: 원 · 총 ${num(all.length)}건)`, { align: AlignmentType.RIGHT, size: 16, before: 100 }));
+  const rows = [];
+  let 총 = 0;
+  for (const 코드 of [...new Set([...비목순, ...all.map((e) => e.비목코드)])]) {
+    const list = all.filter((e) => e.비목코드 === 코드).sort((a, b) => a.세목코드.localeCompare(b.세목코드) || a.집행일자.localeCompare(b.집행일자));
+    if (!list.length) continue;
+    let 소 = 0;
+    for (const e of list) {
+      소 += e.집행금액;
+      rows.push([{ t: `${e.보조비목}(${e.비목코드})`, align: 'c' }, { t: `${e.보조세목}(${e.세목코드})`, align: 'c' },
+        { t: e.집행일자.replace(/-/g, '.'), align: 'c' }, { t: num(e.집행금액), align: 'r' }, e.사용목적 || '', { t: e.지급방식 || '', align: 'c' }]);
+    }
+    총 += 소;
+    rows.push([{ t: `${list[0].보조비목} 소계 (${num(list.length)}건)`, align: 'c', bold: true, fill: 'F2F2F2', span: 3 }, { t: num(소), align: 'r', bold: true, fill: 'F2F2F2' }, { t: '', fill: 'F2F2F2', span: 2 }]);
+  }
+  rows.push([{ t: '합　계', align: 'c', bold: true, fill: 'D9E2F3', span: 3 }, { t: num(총), align: 'r', bold: true, fill: 'D9E2F3' }, { t: '', fill: 'D9E2F3', span: 2 }]);
+  c.push(table(['보조비목', '보조세목', '집행일자', '집행금액', '사용목적', '지급방식'], rows, [14, 16, 12, 14, 32, 12]));
+  return c;
+}
 
-  const sorted = [...all].sort((a, b) => a.집행일자.localeCompare(b.집행일자) || (비목순.indexOf(a.비목코드) - 비목순.indexOf(b.비목코드)));
-  let 합 = 0;
-  const rows = sorted.map((e, i) => {
-    합 += e.집행금액;
-    return [
-      { t: i + 1, align: 'c' }, { t: e.집행일자.replace(/-/g, '.'), align: 'c' },
-      { t: `${e.보조비목}(${e.비목코드})`, align: 'c' }, { t: `${e.보조세목}(${e.세목코드})`, align: 'c' },
-      { t: e.지급처.명칭, align: 'c' }, { t: num(e.집행금액), align: 'r' },
-      { t: e.사용목적 }, { t: e.지급방식, align: 'c' },
-    ];
+// ════════════════════════════════════════════════════════
+// 중요재산 현황 — 국고보조금 운영관리지침 서식(취득 후 15일 이내, 매년 6·12월 변동 보고)
+// ════════════════════════════════════════════════════════
+function 중요재산현황() {
+  const c = [];
+  const W0 = W; W = 14570; // A4 가로
+  c.push(...표제('중요재산 현황', '국고보조금 운영관리지침 중요재산 현황 서식'));
+  c.push(...초안배너());
+  c.push(kv([['중앙관서명', base.사업.소관부처 || '국토교통부', '세부사업명', base.사업.세부사업명 || base.사업.사업명], ['보조사업자', 기관명, '기 준 일', kdate(오늘)]]));
+  const list = assets.filter((a) => a.기관 === ORG && (a.취득가액 || 0) >= 500000).sort((a, b) => (b.취득가액 || 0) - (a.취득가액 || 0));
+  const 비 = 협약.d ? { a: 협약.a / 협약.d, b: 협약.b / 협약.d, c: 협약.c / 협약.d } : { a: 1, b: 0, c: 0 };
+  let T = 0;
+  const rows = list.map((a, i) => {
+    const v = a.취득가액 || 0; T += v;
+    return [{ t: i + 1, align: 'c' }, a.재산명, { t: a.재산구분 || '', align: 'c' }, '스마트도시 서비스', a.설치장소 || '', { t: `${a.수량 || 1}`, align: 'c' },
+      { t: num(v), align: 'r' }, { t: num(Math.round(v * 비.a)), align: 'r' }, { t: num(Math.round(v * 비.b)), align: 'r' }, { t: num(Math.round(v * 비.c)), align: 'r' },
+      { t: (a.취득일 || '').replace(/-/g, '.'), align: 'c' }, { t: (a.처분제한 && (a.처분제한.만료일 || a.처분제한.기간)) || '', align: 'c' }, { t: a.관리주체 || 기관명, align: 'c' }];
   });
-  rows.push([
-    { t: '합 계', align: 'c', bold: true, fill: 'F2F2F2', span: 5 },
-    { t: num(합), align: 'r', bold: true, fill: 'F2F2F2' },
-    { t: '', fill: 'F2F2F2', span: 2 },
-  ]);
-  c.push(table(['No', '집행일자', '보조비목', '보조세목', '지급처', '집행금액', '사용목적', '지급방식'], rows, [5, 9, 12, 12, 14, 12, 24, 12]));
+  rows.push([{ t: `계 ${list.length}건`, span: 6, align: 'c', bold: true, fill: 'F2F2F2' }, { t: num(T), align: 'r', bold: true, fill: 'F2F2F2' },
+    { t: num(Math.round(T * 비.a)), align: 'r', bold: true, fill: 'F2F2F2' }, { t: num(Math.round(T * 비.b)), align: 'r', bold: true, fill: 'F2F2F2' }, { t: num(Math.round(T * 비.c)), align: 'r', bold: true, fill: 'F2F2F2' }, { t: '', span: 3, fill: 'F2F2F2' }]);
+  c.push(p('(단위: 원)', { align: AlignmentType.RIGHT, size: 16, before: 100 }));
+  c.push(table(['No', '재산명', '유형', '목적(용도)', '주소(설치장소)', '수량', '취득가액 계', '국고보조금', '지자체부담금', '자기부담금', '취득일자', '처분제한기간', '소유자구분'], rows,
+    [3, 17, 5, 9, 11, 4, 9, 9, 9, 6, 8, 8, 7]));
+  c.push(p('※ 재원별 취득가액은 협약 재원 비율(국비 50%·지방비 50%)로 안분한 값임. 계약별 실제 재원으로 확정 후 보고', { size: 15, color: 'C00000', before: 60 }));
+  c.push(p('※ 현재가액·처분제한기간은 아산시 재산 등재 및 중앙관서 고시 기준으로 기재. 50만원 미만 물품 제외', { size: 15, color: '595959' }));
+  W = W0;
+  c.landscape = true;
   return c;
 }
 
@@ -329,7 +383,7 @@ function build(children, file) {
   const doc = new Document({
     styles: { default: { document: { run: { font: FONT, size: 19 } } } },
     sections: [{
-      properties: { page: { margin: { top: convertMillimetersToTwip(20), bottom: convertMillimetersToTwip(20), left: convertMillimetersToTwip(20), right: convertMillimetersToTwip(20) } } },
+      properties: { page: { ...(children.landscape ? { size: { orientation: PageOrientation.LANDSCAPE } } : {}), margin: { top: convertMillimetersToTwip(20), bottom: convertMillimetersToTwip(20), left: convertMillimetersToTwip(20), right: convertMillimetersToTwip(20) } } },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: ['- ', PageNumber.CURRENT, ' -'], font: FONT, size: 16, color: '595959' })] })] }) },
       children,
     }],
@@ -348,7 +402,8 @@ function build(children, file) {
   await build(실적보고서(), `[별지1호]실적보고서_${ORG}_${d}.docx`);
   await build(정산보고서(), `[별지2호]정산보고서_${ORG}_${d}.docx`);
   await build(총괄명세서(), `[별지3호]총괄명세서_${ORG}_${d}.docx`);
-  await build(일자별명세서(), `[별지4호]일자별집행명세서_${ORG}_${d}.docx`);
+  await build(일자별명세서(), `[별지4호]일자별집행내역_${ORG}_${d}.docx`);
+  await build(중요재산현황(), `중요재산현황_${ORG}_${d}.docx`);
   const 집행 = all.reduce((s, e) => s + e.집행금액, 0);
   console.log(`  집행액 ${num(집행)}원 · 집행률 ${pct(집행, base.사업.총사업비.금액)}`);
   if (미확정.length || 재원미구분) console.log(`  ⚠ 초안 — ${[...미확정, 재원미구분 ? '재원미구분' : ''].filter(Boolean).join(', ')}`);
