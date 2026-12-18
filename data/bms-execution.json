@@ -2,7 +2,7 @@
   "$schema": "../schema/bms-execution.schema.json",
   "출처": "BMS 예산관리 시스템 (LEESUNGHO-AI/Asan-Smart-City-Budget-Management-System-BMS-, data/budget.json)",
   "BMS기준일시": "2026-12-18 10:55:52 KST",
-  "갱신일시": "2026-12-18T04:13:04.234Z",
+  "갱신일시": "2026-12-18T04:14:10.967Z",
   "총사업비": 24000000000,
   "합계": {
     "예산": 24000000000,
