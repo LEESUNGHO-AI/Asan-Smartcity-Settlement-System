@@ -19,6 +19,8 @@ on:
       - 'codes/source-rules.json'
       - 'scripts/generate-completion.js'
       - 'scripts/generate-legal-forms.js'
+      - 'scripts/prune-output.js'
+      - '.github/workflows/closeout.yml'
       - 'data/baseline.json'
       - 'codes/lifecycle.json'
       - 'codes/inspection-checklists.json'
@@ -109,7 +111,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/bms-execution.json data/wbs-progress.json data/source-register.json dashboard/ output/
           git commit -m "chore: 최종산출물 갱신 — 준공·이관·정산 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST)"
-          git pull --rebase origin main
+          git pull --rebase -X theirs origin main  # 생성물 충돌 시 이 실행의 최신 결과를 쓴다
           git push
 
       - name: Slack 알림
