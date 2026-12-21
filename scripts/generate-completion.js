@@ -35,6 +35,7 @@ const contracts = read('data/contracts.json').레코드;
 const docsets = read('codes/completion-documents.json').유형별필수문서;
 const assets = read('data/assets.json').레코드;
 const content = read('codes/project-content.json');
+const plan = has('codes/plan-items.json') ? read('codes/plan-items.json') : { 단위공사: {} };
 const ins = has('data/inspection.json') ? read('data/inspection.json').레코드 : [];
 const ho = has('data/handover.json') ? read('data/handover.json').레코드 : [];
 const bms = has('data/bms-execution.json') ? read('data/bms-execution.json') : null;
@@ -103,7 +104,7 @@ function 개요블록(x, info) {
   const out = [kv([
     ['사 업 명', 공통.사업명],
     ['사업기관', 공통.사업기관],
-    ['보조사업자', 공통.직접보조사업자 + ' (직접보조)'],
+    ['보조사업자', 공통.직접보조사업자 + ' (간접보조사업자 · 상위보조사업자 아산시)'],
     ['단위사업', subName(x.단위사업) + ` (${x.단위사업})`],
     ['공사·용역명', x.명칭],
     ['계약상대자', info.상대자],
@@ -176,6 +177,55 @@ function 종합의견(x, info, 검사) {
   return 문장;
 }
 
+// ── 검사조서 본문(지방계약 검사조서 기재사항) — 1쪽 서식 ─────────
+function 검사조서본문(종류, x, info, 검사) {
+  const ct = info.ct || {};
+  const 기간 = (info.c.계약기간 || {});
+  const 검사일 = 검사 ? `${kdate(검사.검사기간.시작)} ~ ${kdate(검사.검사기간.종료)}` : '        .     .     .';
+  const 대상 = 종류 === '검수' ? '납품(설치)' : '준공(완료)';
+  const out = [kv([
+    ['계 약 건 명', x.명칭],
+    ['계 약 번 호', info.번호],
+    ['계약상대자', info.상대자],
+    ['계 약 금 액', info.금액],
+    ['계 약 일 자', ct.계약일 ? kdate(ct.계약일) : (기간.착수 ? kdate(기간.착수) : 미기재)],
+    [`${대상} 기한`, 기간.만료 ? kdate(기간.만료) : 미기재],
+    [`${대상} 일자`, 검사 && 검사.준공계제출일 ? kdate(검사.준공계제출일) + ' (준공계 접수)' : '        .     .     .  (준공계 접수일)'],
+    [`${종류 === '검수' ? '검수' : '검사'} 일자`, 검사일],
+    [`${종류 === '검수' ? '검수' : '검사'} 장소`, info.c.위치 || 미기재],
+    [`${종류 === '검수' ? '검수' : '검사'} 결과`, '□ 합격(적합)      □ 불합격(부적합)      □ 조건부 합격(보완 후 재검사)'],
+    ['실시계획 근거', ((plan.단위공사[x.준공ID] || {}).실시계획) || '-'],
+  ], 20)];
+  const 문 = 종류 === '검수'
+    ? '위 계약건의 납품 물품·성과물에 대하여 계약서, 규격서(과업지시서), 기술협상 결과서 및 그 밖의 관계서류에 따라 수량·규격·성능을 검수한 결과 위와 같이 판정합니다.'
+    : '위 계약건에 대하여 계약서, 설계서(과업지시서), 기술협상 결과서, 승인 실시계획서 및 그 밖의 관계서류에 따라 준공검사를 실시한 결과 위와 같이 판정합니다.';
+  out.push(p(문, { before: 240, size: 20, left: 100 }));
+  out.push(p('※ 판정 근거와 세부 결과는 붙임「검사 세부내역」에 따른다. 불합격 시 보완 지시일과 재검사 일자를 지적사항란에 기재한다.', { size: 16, color: '595959', before: 60 }));
+  return out;
+}
+
+// ── 실시계획 대비 이행 확인 (승인 실시계획서 산출내역) ───────────
+function 실시계획대비(x, b) {
+  const pl = plan.단위공사[x.준공ID];
+  if (!pl) return [p('승인 실시계획서 산출내역이 연결되지 않았습니다(codes/plan-items.json).', { left: 200, color: 'C00000' })];
+  const 금 = (v) => (v === null || v === undefined ? '-' : Number(v).toLocaleString('ko-KR'));
+  const out = [p(`근거: ${pl.실시계획}  (단위: 백만원, VAT 별도)`, { size: 17, color: '2E5496', after: 60 })];
+  const rows = pl.항목.map((k, i) => [{ t: i + 1, align: 'c' }, k.항목 + (k.비고 ? `\n(${k.비고})` : ''), { t: k.수량 || '-', align: 'c' }, { t: 금(k.금액), align: 'r' }, '', { t: '이행 □\n변경 □\n미이행 □', align: 'c', size: 15 }]);
+  rows.push([{ t: '계획 합계', span: 3, align: 'c', bold: true, fill: 'F2F2F2' }, { t: 금(pl.계획금액), align: 'r', bold: true, fill: 'F2F2F2' },
+    { t: b ? `BMS 예산 ${(b.예산 / 1e6).toLocaleString('ko-KR')}\n집행 ${(b.집행 / 1e6).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}` : '', align: 'c', fill: 'F2F2F2', size: 15 }, { t: '', fill: 'F2F2F2' }]);
+  out.push(table(['No', '실시계획 항목', '계획 수량', '계획 금액', '계약·납품 실적\n(수량·규격)', '판정'], rows, [6, 38, 12, 11, 20, 13]));
+  if (pl.주의) out.push(p('※ ' + pl.주의, { size: 16, color: 'C00000', before: 60 }));
+  out.push(p('□ 실시계획상 산출물', { bold: true, before: 140 }));
+  pl.산출물.forEach((t) => out.push(p('○ ' + t + '   □ 제출', { left: 200, size: 18 })));
+  if ((pl.성과지표 || []).length) {
+    out.push(p('□ 관련 성과지표(실시계획 Ⅱ.1.2)', { bold: true, before: 120 }));
+    pl.성과지표.forEach((t) => out.push(p('○ ' + t, { left: 200, size: 18 })));
+  }
+  if (pl.유지보수) out.push(p('□ 운영기간 유지보수: ' + pl.유지보수, { size: 18, before: 120 }));
+  out.push(p('※ 계획 대비 수량·규격이 변경된 항목은 실시계획 변경 승인 또는 설계변경 근거를 확인자료로 첨부한다(보조금법 제22조 용도 외 사용 금지).', { size: 16, color: '595959', before: 60 }));
+  return out;
+}
+
 // ══════════════════════════════════════════════════════════
 // 단위공사별 서류
 // ══════════════════════════════════════════════════════════
@@ -197,9 +247,14 @@ function 단위서류(x) {
   // ── 준공검사조서 ──
   {
     const d = [...표지('준 공 검 사 조 서', x)];
+    d.push(...검사조서본문('준공', x, info, 검사));
+    d.push(p('        .     .     .', { align: AlignmentType.CENTER, before: 200, after: 200, size: 21 }));
+    d.push(서명란([공통.서명.검사자, 공통.서명.감리, 공통.서명.입회자, 공통.서명.확인]));
+    d.push(pageBreak(), p('붙임', { bold: true, size: 22 }), p('준공검사 세부내역', { align: AlignmentType.CENTER, bold: true, size: 26, after: 160 }));
     d.push(h2('1. 사업 개요'), ...개요블록(x, info));
     d.push(h2('2. 과업 범위 및 구축 내용'), ...구축내용표(c));
-    d.push(h2('3. 검사 근거'));
+    d.push(h2('3. 실시계획 대비 이행 확인'), ...실시계획대비(x, b));
+    d.push(h2('3-1. 검사 근거'));
     공통.검사근거.forEach((g) => d.push(p('○ ' + g, { left: 200, size: 19 })));
     d.push(h2('4. 검사 실시 개요'));
     d.push(kv([
@@ -234,20 +289,18 @@ function 단위서류(x) {
     d.push(h2('10. 종합 의견'));
     종합의견(x, info, 검사).forEach((s) => d.push(p(s, { left: 200, size: 19 })));
     d.push(p('※ 위 의견은 원장 기준 자동 작성 초안이며 검사자가 검사 결과로 확정한다.', { size: 16, color: '888888', before: 60 }));
-    d.push(p('위와 같이 준공검사를 실시하고 그 결과를 보고합니다.', { align: AlignmentType.CENTER, before: 360, size: 21 }));
-    d.push(p('        .     .     .', { align: AlignmentType.CENTER, before: 160, after: 260, size: 21 }));
-    d.push(서명란([공통.서명.검사자, 공통.서명.감리, 공통.서명.입회자, 공통.서명.확인]));
     files.push(K.build(ROOT, d, `준공검사조서_${x.준공ID}.docx`, 꼬리));
   }
 
   // ── 검수조서 ──
   {
     const d = [...표지('검 수 조 서', x)];
-    d.push(kv([
-      ['공사·용역명', x.명칭], ['계약상대자', info.상대자], ['계약번호', info.번호],
-      ['계약금액', info.금액], ['계약기간', info.기간], ['납품·설치 장소', c.위치 || 미기재],
-    ], 18));
+    d.push(...검사조서본문('검수', x, info, 검사));
+    d.push(p('        .     .     .', { align: AlignmentType.CENTER, before: 200, after: 200, size: 21 }));
+    d.push(서명란(['검수자\n(㈜제일엔지니어링 PMO)', 공통.서명.입회자, 공통.서명.확인]));
+    d.push(pageBreak(), p('붙임', { bold: true, size: 22 }), p('검수 세부내역', { align: AlignmentType.CENTER, bold: true, size: 26, after: 160 }));
     d.push(h2('1. 과업 구성'), ...구축내용표(c));
+    d.push(h2('1-1. 실시계획 대비 수량·규격 확인'), ...실시계획대비(x, b));
     d.push(h2('2. 납품 물품 검수'));
     if (자산.length) {
       d.push(자산표(자산));
@@ -264,9 +317,6 @@ function 단위서류(x) {
       (content.유형별검사항목[x.유형] || content.유형별검사항목.공통).map((k) => [{ t: k.구분, align: 'c' }, k.항목, k.기준, { t: '□', align: 'c' }]),
       [13, 20, 55, 12]));
     d.push(p('※ ' + 공통.중요재산, { size: 17, color: 'C00000', before: 100 }));
-    d.push(p('위와 같이 검수하였음을 확인합니다.', { align: AlignmentType.CENTER, before: 360, size: 21 }));
-    d.push(p('        .     .     .', { align: AlignmentType.CENTER, before: 160, after: 260, size: 21 }));
-    d.push(서명란(['검수자\n(㈜제일엔지니어링 PMO)', 공통.서명.입회자, 공통.서명.확인]));
     files.push(K.build(ROOT, d, `검수조서_${x.준공ID}.docx`, 꼬리));
   }
 
@@ -309,6 +359,12 @@ function 단위서류(x) {
         이관.단계.map((s) => [{ t: s.코드, align: 'c' }, 단계명(s.코드), { t: s.상태, align: 'c' }, { t: s.일자 ? kdate(s.일자) : '', align: 'c' }]),
         [10, 55, 15, 20]));
     }
+    d.push(h2('8. 재산 귀속 및 사후관리'));
+    const 귀속 = 공통.재산귀속 || [];
+    귀속.forEach((t) => d.push(p('○ ' + t, { left: 200, size: 19 })));
+    const pl = plan.단위공사[x.준공ID];
+    if (pl && pl.유지보수) d.push(p('○ ' + pl.유지보수, { left: 200, size: 19 }));
+    if (자산.length) d.push(p(`○ 이 시설의 중요재산(취득가액 50만원 이상) ${자산.filter((a) => (a.취득가액 || 0) >= 500000).length}건은 「중요재산 현황」에 등재되어 있으며, 처분제한기간 내 양도·교환·대여·담보제공은 중앙관서의 장 승인 대상이다.`, { left: 200, size: 19 }));
     d.push(p('위 시설물·장비·문서를 이상 없이 인계·인수하였음을 확인합니다.', { align: AlignmentType.CENTER, before: 360, size: 21 }));
     d.push(p('        .     .     .', { align: AlignmentType.CENTER, before: 160, after: 260, size: 21 }));
     d.push(서명란(['인계자\n(㈜제일엔지니어링)', '인수자\n(아산시 스마트도시팀)', 공통.서명.입회자]));
