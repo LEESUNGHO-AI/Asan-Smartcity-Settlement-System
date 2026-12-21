@@ -254,7 +254,7 @@ function 종합보고() {
     ['세부사업명', base.사업.세부사업명 || ''],
     ['사업기간', `${kdate(base.사업.사업기간.개시일)} ~ ${kdate(base.사업.사업기간.종료일)}${base.사업.사업기간.confirmed ? '' : ' (미확정)'}`],
     ['총사업비', `${won(base.사업.총사업비.금액)}원 (${['국비', '도비', '시비'].map((k) => `${k} ${base.재원비율[k]}%`).join(' · ')})`],
-    ['수행체계', '아산시(보조사업자) — 제일엔지니어링(직접보조·PMO) — 호서대·충남연구원·KAIST(간접보조)'],
+    ['수행체계', '국토교통부 — 아산시(상위보조사업자) — 간접보조사업자 제일엔지니어링(설계·사업관리·구축)·KAIST·충남연구원·호서대 (승인 2차 실시계획서 추진조직도)'],
     ...(profile ? [
       ['비　　전', [profile.부제 || profile.브랜드, profile.비전 || ''].filter(Boolean).join(' — ')],
       ['기간 연장', profile.사업기간 && profile.사업기간.연장 ? `${kdate(profile.사업기간.연장.신청종료일)}까지 연장 신청 (${profile.사업기간.연장.상태})` : '-'],
@@ -329,12 +329,25 @@ function 종합보고() {
       : [[{ t: '지적사항 없음', align: 'c', span: 6 }]],
     [8, 9, 8, 8, 25, 42]));
 
-  c.push(h2('8. 회신 대기 확인사항'));
+  c.push(h2('8. 제출 패키지 점검'));
+  const 패키지 = fs.existsSync(path.join(ROOT, 'codes/submission-package.json')) ? read('codes/submission-package.json').묶음 : [];
+  const 출력 = fs.existsSync(path.join(ROOT, 'output')) ? fs.readdirSync(path.join(ROOT, 'output')).map((n) => n.normalize('NFC')) : [];
+  for (const g of 패키지) {
+    c.push(p(`□ ${g.묶음}`, { bold: true, before: 120, size: 20 }));
+    c.push(p(`근거: ${g.근거} / 기한: ${g.기한}`, { size: 17, color: '595959', left: 200 }));
+    c.push(table(['서　류', '작성·확보 주체', '상태'], g.서류.map((d) => {
+      const n = d.산출물 ? 출력.filter((o) => o.startsWith(d.산출물)).length : 0;
+      const 상태 = d.산출물 ? (n ? `자동생성 ${n}건\n(서명·날인 필요)` : '생성 대기') : '외부 확보 필요';
+      return [d.서류, d.작성, { t: 상태, align: 'c', color: d.산출물 ? (n ? '1A6B3C' : 'C00000') : '7F6000' }];
+    }), [44, 34, 22]));
+  }
+
+  c.push(h2('9. 회신 대기 확인사항'));
   const 질의 = (base.미확정사항 || []).filter((x) => x.상태 !== '회신완료');
   c.push(table(['질의', '항목', '확인처', '중요도', '상태'],
     질의.map((x) => [{ t: x.질의번호 || '-', align: 'c' }, x.항목, { t: x.확인처, align: 'c' }, { t: x.중요도, align: 'c' }, { t: x.상태, align: 'c' }]), [8, 52, 18, 10, 12]));
 
-  c.push(h2('9. 다음 단계'));
+  c.push(h2('10. 다음 단계'));
   const 다음 = [];
   for (const x of ins) { const s = (x.단계 || []).find((d) => d.상태 !== '완료' && d.상태 !== '해당없음'); if (s) 다음.push(`${x.대상명}: ${s.코드} ${단계명(s.코드)}${s.일자 ? ` (${kdate(s.일자)})` : ''}`); }
   for (const h of ho.filter((y) => { const c0 = comp.find((cc) => cc.준공ID === y.준공ID); return c0 && c0.상태 === '준공완료' && y.상태 !== '인수완료'; })) {
