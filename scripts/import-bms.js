@@ -67,6 +67,17 @@ async function load() {
   const 합 = (k) => items.reduce((s, i) => s + i[k], 0);
   const 총사업비 = Number(bms.project?.total_budget || bms.summary?.총사업비) || 합('예산');
 
+  function 협약재원() {
+    const base = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'baseline.json'), 'utf8'));
+    const g = base.사업.총사업비.재원별 || {};
+    const 총 = base.사업.총사업비.금액 || 1;
+    const out0 = ['국비', '시비', '도비'].map((k) => ({ 재원: k, 비율: Math.round((g[k] || 0) / 총 * 1000) / 10, 금액: g[k] || 0 }));
+    for (const s of bms.source_summary || []) {
+      const c = out0.find((x) => x.재원 === s.재원);
+      if (c && c.비율 !== s.비율) console.log(`  ⚠ BMS 재원 표기 ${s.재원} ${s.비율}% ≠ 협약 ${c.비율}% — 협약 기준 사용`);
+    }
+    return out0;
+  }
   const out = {
     $schema: '../schema/bms-execution.schema.json',
     출처: 'BMS 예산관리 시스템 (LEESUNGHO-AI/Asan-Smart-City-Budget-Management-System-BMS-, data/budget.json)',
@@ -74,7 +85,8 @@ async function load() {
     갱신일시: new Date().toISOString(),
     총사업비,
     합계: { 예산: 합('예산'), 집행: 합('집행'), 잔액: 합('잔액'), 집행률: 합('예산') ? 합('집행') / 합('예산') : 0 },
-    재원: (bms.source_summary || []).map((s) => ({ 재원: s.재원, 비율: s.비율, 금액: s.금액 })),
+    // 재원은 협약(승인 실시계획서) 기준을 정본으로 쓴다. BMS 표기와 다르면 경고만 남긴다.
+    재원: 협약재원(),
     비목별,
     항목: items,
   };

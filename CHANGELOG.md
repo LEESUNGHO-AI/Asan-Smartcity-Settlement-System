@@ -2,6 +2,14 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)
 
+## [0.13.0] — 2026-12-21
+
+### 변경 — 재원 비율을 국비 50%·도비 15%·시비 35%로 전체 통일 (승인 2차 실시계획서)
+- baseline.json 재원비율(R-07 기준), codes/funding-sources.json, data/bms-execution.json 재원을 국비 120억·도비 36억·시비 84억으로 정정
+- import-bms.js: 재원은 BMS 표기 대신 협약(baseline) 기준으로 기록하고, BMS 표기가 다르면 경고만 출력
+- connect-units.js: 증빙 재원 안분을 협약 비율로 변경, 기존 'BMS 비율 안분' 2,364건을 다시 안분(`--funding-only` 옵션 추가)
+- generate-closeout.js: 총사업비 재원 비율 하드코딩(국 50·시 38·도 12) 제거, baseline에서 읽음
+
 ## [0.12.0] — 2026-12-18
 
 ### 변경 — 승인 2차 실시계획서(2026.3.26) 반영

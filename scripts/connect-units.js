@@ -5,14 +5,14 @@
  * 이미 운영 중인 단위시스템의 GitHub 데이터를 읽어와 정산 원장을 채운다.
  * 사람이 데이터를 다시 입력하지 않는다. 각 시스템에서 갱신하면 여기로 자동 반영된다.
  *
- *   BMS 예산관리   → 재원 구분(국비/도비/시비) · 비목별 집계
- *                    → evidence 의 '미구분' 재원을 BMS 비율로 안분 (R-24 해소)
+ *   협약 재원비율  → evidence 의 '미구분' 재원을 협약 비율(국비 50·도비 15·시비 35)로 안분 (R-24 해소)
  *   WBS 진척       → 준공 단위공사별 물리적 진도율
  *   자산관리       → (이미 Notion 중요재산 DB 로 연동됨, 참조만)
  *
  * 사용법:
  *   node scripts/connect-units.js            전체 연동
  *   node scripts/connect-units.js --dry-run  변경사항만 출력
+ *   node scripts/connect-units.js --funding-only  재원 안분만 실행
  */
 
 const fs = require('fs');
@@ -58,26 +58,26 @@ async function fetchJson(url, name) {
   console.log('단위시스템 연동');
   const 변경 = [];
 
-  // ── 1) BMS → 재원 구분 (R-24 해소) ────────────────────
-  let bms;
-  try {
-    bms = await fetchJson(소스.BMS, 'BMS');
-    console.log(`  BMS 예산관리 (${bms.updated_at || '?'})`);
+  // ── 1) 협약 재원비율 → 재원 구분 (R-24 해소) ───────────
+  // 재원비율은 협약(승인 2차 실시계획서) 기준 baseline.재원비율을 쓴다(국비 50·도비 15·시비 35).
+  // BMS 표기 비율은 정본이 아니다. 비율이 바뀌면 이전에 안분한 건도 다시 안분한다.
+  {
+    const base = read('data/baseline.json');
     const 재원 = {};
-    for (const s of bms.source_summary || []) 재원[s.재원] = s.비율 / 100;
-    console.log(`    재원비율: ${Object.entries(재원).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' / ')}`);
+    for (const k of ['국비', '도비', '시비']) if (base.재원비율[k]) 재원[k] = base.재원비율[k] / 100;
+    console.log(`  재원비율(협약): ${Object.entries(재원).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' / ')}`);
 
-    // evidence 의 '미구분' 을 BMS 재원 비율로 안분한다.
-    // 개별 지출의 실제 재원은 알 수 없으므로, 집행 순서대로 비율에 맞춰 배분한다.
+    // 개별 지출의 실제 재원은 알 수 없으므로, 금액 큰 순으로 비율에 맞춰 배분한다.
     const ev = read('data/evidence.json');
-    const 미구분 = ev.레코드.filter((e) => e.재원 === '미구분');
-    if (미구분.length && Object.keys(재원).length) {
-      const 총 = 미구분.reduce((s, e) => s + e.집행금액, 0);
+    const 안분표시 = ['BMS 비율 안분', '협약 비율 안분'];
+    const 대상 = ev.레코드.filter((e) => e.재원 === '미구분' || 안분표시.includes(e.재원배분));
+    if (대상.length && Object.keys(재원).length) {
+      const 이전 = 대상.map((e) => `${e.재원}|${e.재원배분 || ''}`).join(',');
+      const 총 = 대상.reduce((s, e) => s + e.집행금액, 0);
       const 목표 = {};
       for (const [k, v] of Object.entries(재원)) 목표[k] = 총 * v;
       const 누적 = { 국비: 0, 도비: 0, 시비: 0 };
-      // 금액 큰 순으로 정렬해 배분 정확도를 높인다
-      const 정렬 = [...미구분].sort((a, b) => b.집행금액 - a.집행금액);
+      const 정렬 = [...대상].sort((a, b) => b.집행금액 - a.집행금액 || String(a.증빙ID).localeCompare(String(b.증빙ID)));
       for (const e of 정렬) {
         // 목표 대비 가장 덜 채워진 재원에 배정
         let best = null, bestGap = -Infinity;
@@ -86,18 +86,21 @@ async function fetchJson(url, name) {
           if (gap > bestGap) { bestGap = gap; best = k; }
         }
         e.재원 = best;
-        e.재원배분 = 'BMS 비율 안분';
+        e.재원배분 = '협약 비율 안분';
         누적[best] += e.집행금액;
       }
       const 결과 = {};
-      for (const e of 미구분) 결과[e.재원] = (결과[e.재원] || 0) + e.집행금액;
-      console.log(`    재원 안분: ${미구분.length}건 → ${Object.entries(결과).map(([k, v]) => `${k} ${(v / 1e8).toFixed(1)}억`).join(' / ')}`);
-      변경.push(['evidence', ev, 'data/evidence.json']);
+      for (const e of 대상) 결과[e.재원] = (결과[e.재원] || 0) + e.집행금액;
+      console.log(`    재원 안분: ${대상.length}건 → ${Object.entries(결과).map(([k, v]) => `${k} ${(v / 1e8).toFixed(1)}억 (${(v / 총 * 100).toFixed(1)}%)`).join(' / ')}`);
+      if (대상.map((e) => `${e.재원}|${e.재원배분 || ''}`).join(',') !== 이전) 변경.push(['evidence', ev, 'data/evidence.json']);
     } else {
-      console.log(`    미구분 ${미구분.length}건 (안분 대상 없음)`);
+      console.log(`    안분 대상 없음`);
     }
-  } catch (e) {
-    console.log(`  BMS: ${e.message} — 건너뜀`);
+  }
+  if (process.argv.includes('--funding-only')) {
+    if (!DRY) for (const [, obj, p] of 변경) { obj.갱신일시 = new Date().toISOString(); } if (!DRY) for (const [, obj, p] of 변경) fs.writeFileSync(path.join(ROOT, p), JSON.stringify(obj, null, 2) + '\n');
+    console.log(DRY ? '  (dry-run)' : `  ${변경.length}개 원장 기록`);
+    return;
   }
 
   // ── 2) WBS → 준공 진도율 ──────────────────────────────
