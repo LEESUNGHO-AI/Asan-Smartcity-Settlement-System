@@ -2,6 +2,7 @@ name: 사업비 엑셀 반영
 
 on:
   push:
+    branches: [main]   # PR 브랜치에서는 생성·커밋하지 않음(작업 브랜치에 main 을 끌어와 push 하던 문제)
     paths: ['source/**']
   workflow_dispatch:
     inputs:
@@ -63,7 +64,7 @@ jobs:
           for ORG in JEIL HOSEO CNI KAIST; do
             if [ -d "source/$ORG" ] && [ -n "$(ls -A source/$ORG/*.xls* 2>/dev/null)" ]; then
               node scripts/generate-report.js --org "$ORG" \
-                --from 2023-12-01 --to 2026-12-31 \
+                --from 2023-08-01 --to 2026-12-31 \
                 --status "$REPORT_STATUS" || true
             fi
           done
@@ -78,7 +79,9 @@ jobs:
         run: python3 scripts/export-workbook.py || true
 
       - name: 대시보드 집계 갱신
-        run: node scripts/publish-dashboard.js
+        run: |
+          node scripts/prune-output.js || true
+          node scripts/publish-dashboard.js
 
       - name: 원장 커밋
         run: |

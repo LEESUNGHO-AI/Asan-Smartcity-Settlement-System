@@ -311,7 +311,28 @@ async function 동기화(t) {
     if (old?.감사추적?.등록일시) item.rec.감사추적.등록일시 = old.감사추적.등록일시;
   }
 
-  const records = 타출처.concat(parsed.map((i) => i.rec))
+  // 병합 동기화: Notion 에 없는 기존 레코드는 지우지 않고, Notion 의 빈 값으로 원장 값을 덮지 않는다.
+  // (Notion 정산 DB 가 원장보다 적거나 오래된 경우 — 예: 중요재산 10건 vs 원장 98건 — 원장이 줄어드는 사고 방지)
+  const 빈값 = (v) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
+  // 다른 경로(시스템연계·엑셀) 레코드와 ID 가 겹치는 Notion 행은 원장을 덮지 않고 경고만 남긴다
+  const 타출처Ids = new Set(타출처.map((r) => r[t.id]));
+  for (let i = parsed.length - 1; i >= 0; i--) {
+    const id = parsed[i].rec[t.id];
+    if (타출처Ids.has(id)) { warn(`[${t.이름}] ${id} 는 다른 출처 원장에 이미 있음 — Notion 행 반영 안 함`); parsed.splice(i, 1); }
+  }
+  const notionIds = new Set(parsed.map((i) => i.rec[t.id]));
+  const 보존 = prev.레코드.filter((r) => (r.감사추적 || {}).출처 === 'Notion' && !notionIds.has(r[t.id]));
+  for (const item of parsed) {
+    const old = prevById[item.rec[t.id]];
+    if (!old) continue;
+    for (const [k, v] of Object.entries(old)) if (빈값(item.rec[k]) && !빈값(v)) item.rec[k] = v;
+    // 다른 연동이 정한 값은 Notion 이 덮지 않는다 (WBS 진도율)
+    if (t.key === 'completion' && old.진도출처 && old.진도출처 !== 'Notion') {
+      item.rec.물리적진도율 = old.물리적진도율; item.rec.진도출처 = old.진도출처;
+    }
+  }
+  if (보존.length) console.log(`  ${t.이름.padEnd(6)} Notion 에 없는 기존 레코드 ${보존.length}건 보존`);
+  const records = 타출처.concat(보존, parsed.map((i) => i.rec))
     .sort((a, b) => String(a[t.id]).localeCompare(String(b[t.id])));
 
   const seen = new Set();

@@ -2,6 +2,7 @@ name: 준공서류 생성
 
 on:
   push:
+    branches: [main]   # PR 브랜치에서는 생성·커밋하지 않음(작업 브랜치에 main 을 끌어와 push 하던 문제)
     paths: ['data/completion.json']
   workflow_dispatch:
     inputs:
@@ -36,7 +37,9 @@ jobs:
           else node scripts/generate-completion.js --id "$TARGET"; fi
 
       - name: 대시보드 집계 갱신
-        run: node scripts/publish-dashboard.js
+        run: |
+          node scripts/prune-output.js || true
+          node scripts/publish-dashboard.js
 
       - name: 커밋
         run: |
