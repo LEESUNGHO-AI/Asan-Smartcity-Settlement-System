@@ -36,7 +36,9 @@ jobs:
           else node scripts/generate-completion.js --id "$TARGET"; fi
 
       - name: 대시보드 집계 갱신
-        run: node scripts/publish-dashboard.js
+        run: |
+          node scripts/prune-output.js || true
+          node scripts/publish-dashboard.js
 
       - name: 커밋
         run: |

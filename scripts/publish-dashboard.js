@@ -126,11 +126,18 @@ const 상태별 = {};
 for (const e of evidence) 상태별[e.검토상태] = (상태별[e.검토상태] || 0) + 1;
 
 // ── 준공 ───────────────────────────────────────────────
+// 수행사·계약기간은 사업 내용 정본(codes/project-content.json, PR 로 관리)을 우선한다.
+// Notion 준공산출물 DB 의 수행사 칸은 비어 있거나 '(미정)'인 경우가 많다.
+const 사업내용 = fs.existsSync(path.join(ROOT, 'codes/project-content.json'))
+  ? (read('codes/project-content.json').단위공사 || {}) : {};
 const 준공 = completion.map((c) => {
   const 필수 = c.문서.filter((d) => d.필수여부 !== false);
   const 확보 = 필수.filter((d) => ['제출완료', '확정'].includes(d.상태)).length;
-  return { 명칭: c.명칭, 유형: c.유형, 수행사: c.수행사 || null, 상태: c.상태,
-           진도율: c.물리적진도율 ?? null, 문서확보: 확보, 문서필요: 필수.length };
+  const k = 사업내용[c.준공ID] || {};
+  const 수행사 = k.계약상대자 || c.수행사 || null;
+  return { 준공ID: c.준공ID, 명칭: c.명칭, 유형: c.유형, 수행사, 상태: c.상태,
+           계약금액: k.계약금액 ?? null, 계약만료: (k.계약기간 || {}).만료 || null,
+           진도율: c.물리적진도율 ?? null, 진도출처: c.진도출처 || null, 문서확보: 확보, 문서필요: 필수.length };
 });
 
 // ── 준공 → 이관 → 정산 3축 (codes/lifecycle.json) ────────
@@ -212,9 +219,10 @@ const 단위사업 = subprojects.map((sp) => {
     예산: 비.예산, 집행: 비.집행, 집행률: 비.예산 ? 비.집행 / 비.예산 : 0,
     공사: cps.length, 준공완료: cps.filter((c) => ['준공완료', '인계완료'].includes(c.상태)).length,
     진도: cps.length ? Math.round(cps.reduce((s, c) => s + (c.물리적진도율 || 0), 0) / cps.length) : null,
-    // 준공검사 일정이 잡힌 건은 검사 종료일을, 아니면 준공대장(Notion)의 준공예정을 쓴다
+    // 준공검사 일정이 잡힌 건은 검사 종료일을, 아니면 계약 만료일(사업내용 정본), 그것도 없으면 Notion 비고의 준공예정
     준공예정: (검사.map((x) => (x.검사기간 || {}).종료).filter(Boolean).sort().pop())
-      || cps.map((c) => (c.비고 || '').replace('준공예정 ', '')).filter(Boolean).sort().pop() || null,
+      || cps.map((c) => ((사업내용[c.준공ID] || {}).계약기간 || {}).만료
+        || ((c.비고 || '').match(/준공예정\s*(\d{4}-\d{2}-\d{2})/) || [])[1]).filter(Boolean).sort().pop() || null,
     검사단계: 진행중검사,
     인수완료: hos.filter((h) => h.상태 === '인수완료').length, 이관대상: hos.length,
     자산: 자산수by단위[sp.코드] || 0,

@@ -6,7 +6,7 @@
  * 사람이 데이터를 다시 입력하지 않는다. 각 시스템에서 갱신하면 여기로 자동 반영된다.
  *
  *   협약 재원비율  → evidence 의 '미구분' 재원을 협약 비율(국비 50·도비 15·시비 35)로 안분 (R-24 해소)
- *   WBS 진척       → 준공 단위공사별 물리적 진도율
+ *   WBS 진척       → 준공 단위공사별 물리적 진도율 (WBS 과업 ID 단위, codes/project-content.json 의 WBS 목록)
  *   자산관리       → (이미 Notion 중요재산 DB 로 연동됨, 참조만)
  *
  * 사용법:
@@ -25,7 +25,7 @@ const read = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
 // 단위시스템 데이터 소스 (GitHub raw)
 const 소스 = {
   BMS: 'https://raw.githubusercontent.com/LEESUNGHO-AI/Asan-Smart-City-Budget-Management-System-BMS-/main/data/budget.json',
-  WBS: 'https://raw.githubusercontent.com/LEESUNGHO-AI/Asan-Smartcity-WBS/main/data/summary-data.json',
+  WBS: 'https://raw.githubusercontent.com/LEESUNGHO-AI/Asan-Smartcity-WBS/main/data/wbs-data.json',
   HR:  'https://raw.githubusercontent.com/LEESUNGHO-AI/Asan-HR-Management-Portal/main/data/hr.json',
   ASSET: 'https://raw.githubusercontent.com/LEESUNGHO-AI/Asan-asset-management/main/data/assets.json',
 };
@@ -38,15 +38,9 @@ const HR기관 = {
   '호서대학교 산학협력단': 'HOSEO',
 };
 
-// WBS 대분류 → 정산 단위사업 매핑
-const WBS단위사업 = {
-  '서비스 구축': ['SP-AI', 'SP-INNO'],
-  '나라장터 발주 지원': ['SP-NET', 'SP-POLE', 'SP-STORE'],
-  '사업총괄': ['SP-PMO'],
-  '프로젝트 관리/거버넌스': ['SP-PMO'],
-  '통합시험/시범운영': ['SP-DRT'],
-  '준공/검수/이관': ['SP-OASIS'],
-};
+// 준공 단위공사 ↔ WBS 과업 매핑은 codes/project-content.json 단위공사.<CP>.WBS 에 둔다.
+// (예전에는 WBS 대분류를 단위사업에 통째로 붙였는데, '나라장터 발주 지원'(99%)이
+//  스마트폴·무인매장·통신망 진도로 들어가는 오류가 있었다.)
 
 async function fetchJson(url, name) {
   const res = await fetch(url);
@@ -104,26 +98,29 @@ async function fetchJson(url, name) {
   }
 
   // ── 2) WBS → 준공 진도율 ──────────────────────────────
+  // 단위공사마다 연결된 WBS 과업(project-content 의 WBS 목록)의 실적 공정률 평균을 쓴다.
+  // WBS 과업이 없는 단위공사: 상태가 준공완료면 100, 아니면 기존 값을 유지한다(진도출처 '수기').
   try {
-    const wbs = await fetchJson(소스.WBS, 'WBS');
-    console.log(`  WBS 진척 (${wbs.meta?.generatedAtKst || '?'})`);
-    const 단위진도 = {};
-    for (const c of wbs.byCategory || []) {
-      const sps = WBS단위사업[c.name] || [];
-      for (const sp of sps) {
-        // 여러 대분류가 한 단위사업에 매핑되면 최대 진도율 사용
-        단위진도[sp] = Math.max(단위진도[sp] || 0, c.actualRate);
-      }
-    }
-    console.log(`    ${Object.entries(단위진도).map(([k, v]) => `${k} ${v.toFixed(0)}%`).join(' / ')}`);
-
+    const wbs = process.env.WBS_FILE ? JSON.parse(fs.readFileSync(process.env.WBS_FILE, 'utf8')) : await fetchJson(소스.WBS, 'WBS');
+    const 과업 = Object.fromEntries((wbs.items || []).filter((t) => t.wbsId).map((t) => [String(t.wbsId), t]));
+    console.log(`  WBS 진척 (${wbs.meta?.generatedAtKst || wbs.meta?.generatedAt || '?'}) 과업 ${Object.keys(과업).length}건`);
+    const 내용 = read('codes/project-content.json').단위공사 || {};
     const comp = read('data/completion.json');
     let n = 0;
     for (const r of comp.레코드) {
-      if (단위진도[r.단위사업] != null) {
-        const 새값 = Math.round(단위진도[r.단위사업]);
-        if (r.물리적진도율 !== 새값) { r.물리적진도율 = 새값; r.진도출처 = 'WBS'; n++; }
-      }
+      const ids = (내용[r.준공ID] || {}).WBS || [];
+      const hit = ids.map((id) => 과업[id]).filter(Boolean);
+      const 없음 = ids.filter((id) => !과업[id]);
+      if (없음.length) console.log(`    ${r.준공ID} WBS 과업 없음: ${없음.join(', ')}`);
+      let 새값, 출처;
+      if (hit.length) {
+        새값 = Math.round(hit.reduce((t, x) => t + Number(x.actualRate || 0), 0) / hit.length);
+        출처 = `WBS ${hit.map((x) => x.wbsId).join('·')}`;
+      } else if (r.상태 === '준공완료' || r.상태 === '인계완료') {
+        새값 = 100; 출처 = '준공완료';
+      } else { 새값 = r.물리적진도율 ?? 0; 출처 = '수기'; }
+      if (r.물리적진도율 !== 새값 || r.진도출처 !== 출처) { r.물리적진도율 = 새값; r.진도출처 = 출처; n++; }
+      console.log(`    ${r.준공ID} ${String(새값).padStart(3)}%  ${출처}`);
     }
     if (n) { console.log(`    준공 진도율 ${n}건 갱신`); 변경.push(['completion', comp, 'data/completion.json']); }
     else console.log('    진도율 변경 없음');

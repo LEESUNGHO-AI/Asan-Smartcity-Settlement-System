@@ -276,8 +276,8 @@ function render(d){
     return `<tr>
       <td>${esc(c.명칭)}</td>
       <td class="c">${esc(c.유형)}</td>
-      <td class="c hide-sm">${esc(c.수행사||'-')}</td>
-      <td class="bar"><i style="width:${c.진도율||0}%"></i><span>${c.진도율??0}%</span></td>
+      <td class="c hide-sm">${esc(c.수행사||'-')}${c.계약만료?`<br><span style="font-size:12px;color:var(--ink-3)">계약 ~${esc(c.계약만료)}</span>`:''}</td>
+      <td class="bar" title="${esc(c.진도출처||'')}"><i style="width:${c.진도율||0}%"></i><span>${c.진도율??0}%</span></td>
       <td class="c" style="${부족?'color:var(--seal);font-weight:600':'color:var(--ok)'}">${c.문서확보}/${c.문서필요}</td>
       <td class="c">${esc(c.상태)}</td>
     </tr>`;
@@ -461,8 +461,8 @@ ${단위표}
   <div class="axis"><span>Ⅰ</span><b>준공</b><em>계약 목적물 완성 확인 — 준공계 · 검사 · 조서</em></div>
 
   ${준공 ? `<section>
-    <h2>준공 준비 현황<em>단위공사 ${d.준공.length}건 · Notion 준공산출물 DB 연동</em></h2>
-    <p class="lead">진도율·상태·수행사는 Notion 에서 관리되며 매일 07:00 자동 반영됩니다. 필수문서 ${문서확보}/${문서필요}종 확보.</p>
+    <h2>준공 준비 현황<em>단위공사 ${d.준공.length}건 · 진도 WBS · 상태 Notion 준공산출물 DB · 수행사 사업내용 정본</em></h2>
+    <p class="lead">진도율은 WBS 공정관리의 해당 과업 실적 공정률(매일 06:30), 상태·확보문서는 Notion 준공산출물 DB, 수행사·계약기간은 사업내용 정본(codes/project-content.json)에서 가져옵니다. 필수문서 ${문서확보}/${문서필요}종 확보.</p>
     <table>
       <thead><tr><th style="width:34%">단위공사</th><th style="width:14%">유형</th><th style="width:20%" class="hide-sm">수행사</th><th style="width:10%">진도</th><th style="width:12%">문서</th><th style="width:10%">상태</th></tr></thead>
       <tbody>${준공}</tbody>
@@ -528,7 +528,7 @@ ${단위표}
   </section>
 
   <section>
-    <h2>재원별 · 기관별 집행</h2>
+    <h2>재원별 · 기관별 집행<em>증빙 원장 기준 (BMS 집행과의 차이는 증빙 미반영분 · R-30)</em></h2>
     <table>
       <thead><tr><th style="width:40%">재원</th><th>집행액</th><th style="width:20%">구성비</th></tr></thead>
       <tbody>${재원행}</tbody>
